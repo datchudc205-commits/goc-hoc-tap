@@ -288,3 +288,19 @@ Kiểm thử: `python tests/test_v4.py supabase/schema.sql supabase/002_nang_cap
 - Mức đánh giá theo **Thông tư 22/2021**: Tốt từ 8 trở lên; Khá từ 6,5; Đạt từ 5; Chưa đạt dưới 5.
 - Nhận xét "môn mạnh nhất / môn cần ôn" chỉ đưa ra khi môn đó có ít nhất 2 bài. Kỳ có dưới 5 bài, báo cáo sẽ nhắc là số liệu còn ít.
 - Nút **In / Lưu PDF**: in ra bản gọn, chỉ có nội dung báo cáo, không có menu.
+
+## Góc trò chơi kiểu game (nâng cấp)
+
+- **Sảnh chờ:**
+  - Thẻ nhân vật của em: **cấp độ**, danh hiệu, thanh **XP**, 🔥 **chuỗi ngày chơi liên tiếp**, số huy hiệu, số sao hôm nay.
+  - **Thử thách hôm nay**: mỗi ngày một trò + một chủ đề, đạt từ 80% được **+50 XP**.
+  - Thẻ trò chơi hiện **kỷ lục** và số ★ cao nhất. Trò chưa chơi có nhãn "MỚI".
+  - **12 huy hiệu** kèm thanh tiến độ, ví dụ: Hoàn hảo, Lửa nhỏ (3 ngày liên tiếp), Tia chớp, Tay đua (thắng rô-bốt mức Khó)…
+- **Trước khi chơi**: bảng luật chơi và chọn độ khó **Dễ / Vừa / Khó** (điểm x1 / x1,5 / x2). Độ khó đổi tốc độ bóng, thời gian, số thẻ, tốc độ rô-bốt, số lần gợi ý.
+- **Màn chơi toàn màn hình**:
+  - Đếm ngược 3-2-1.
+  - Nút ⏸ **tạm dừng** (hoặc phím Esc). Chuyển sang ứng dụng khác thì tự tạm dừng.
+  - **Combo**: đúng liên tiếp được nhân điểm.
+  - Hiệu ứng pháo hoa, chữ điểm bay lên, rung màn hình khi sai, âm thanh, rung điện thoại. Nút 🔇 để tắt âm thanh và rung.
+- **Kết quả**: 1–3 ★, "Kỷ lục mới!", XP nhận được (thanh XP chạy, có thông báo lên cấp), huy hiệu mới, sao thưởng, ôn lại câu sai.
+- Cấp độ, XP và huy hiệu được tính từ các lượt chơi đã lưu, nên không cần cài thêm gì trên Supabase. Khi anh **Chơi thử**, kết quả không được lưu.

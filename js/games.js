@@ -1,105 +1,128 @@
-// GÓC TRÒ CHƠI – vừa chơi vừa ôn bài. 6 trò, nội dung: Toán 6 tự sinh, từ vựng Tiếng Anh 6, ôn bài đã làm, AI theo bài học.
+// GÓC TRÒ CHƠI – chơi như một game thật: sảnh chờ, cấp độ & XP, huy hiệu, chuỗi ngày, thử thách hôm nay,
+// màn chơi toàn màn hình có đếm ngược, tạm dừng, combo, hiệu ứng, âm thanh, rung; 3 mức khó.
 import { html, useState, useEffect, useRef, useMemo } from './lib.js';
 import { sb, q, rpc, ai } from './db.js';
 import { useLoad, Loading, ErrorBox, Icon, toast, go, relTime, LessonPicker, plainMath } from './ui.js';
 import { MATH_TOPICS, EN_UNITS, mathItems, englishItems, reviewItems, shuffle, statement, canScramble, rand } from './gamedata.js';
+import { sfx, haptic, burstAt, confetti, floatText, shake, isMuted, setMuted, DIFFS, roundStars, sessionXp, levelOf, titleOf,
+  progressOf, dailyChallenge, doneChallenge, gameIdOf, BADGES } from './gamefx.js';
 
 export const GAMES = [
-  { id: 'bong-bay', name: 'Bắn bóng bay', icon: '🎈', desc: 'Chạm đúng quả bóng mang đáp án trước khi nó bay mất.', min: 4 },
-  { id: 'lat-the', name: 'Lật thẻ tìm cặp', icon: '🃏', desc: 'Lật 2 thẻ, ghép câu hỏi với đáp án đúng.', min: 4 },
-  { id: 'nhanh-tay', name: 'Nhanh tay 60 giây', icon: '⚡', desc: 'Trả lời càng nhiều càng tốt, đúng liên tiếp được nhân điểm.', min: 4 },
-  { id: 'dung-sai', name: 'Đúng hay Sai', icon: '✅', desc: 'Phép tính / câu này đúng hay sai? Quyết định thật nhanh!', min: 4 },
-  { id: 'xep-chu', name: 'Xếp chữ', icon: '🔤', desc: 'Xếp các chữ cái thành từ tiếng Anh đúng.', min: 4, needWord: true },
-  { id: 'dua-xe', name: 'Đua về đích', icon: '🏁', desc: 'Trả lời đúng để xe chạy, về đích trước rô-bốt!', min: 4 },
+  { id: 'bong-bay', name: 'Bắn bóng bay', icon: '🎈', theme: 'sky', min: 4, desc: 'Chạm quả bóng mang đáp án đúng trước khi nó bay mất.',
+    rules: ['Mỗi câu có 4 quả bóng bay lên.', 'Chạm đúng quả mang đáp án: trả lời càng nhanh càng nhiều điểm.', 'Chạm sai hoặc để bóng đúng bay mất: mất 1 tim. Hết 3 tim là thua.'] },
+  { id: 'lat-the', name: 'Lật thẻ tìm cặp', icon: '🃏', theme: 'grape', min: 6, desc: 'Lật 2 thẻ, ghép câu hỏi với đáp án.',
+    rules: ['Thẻ tím ❓ là câu hỏi, thẻ cam 💡 là đáp án.', 'Lật 2 thẻ: đúng cặp thì thẻ được giữ lại.', 'Càng ít lần lật sai, càng nhanh thì càng nhiều điểm.'] },
+  { id: 'nhanh-tay', name: 'Nhanh tay', icon: '⚡', theme: 'sun', min: 4, desc: 'Trả lời càng nhiều càng tốt, đúng liên tiếp được nhân điểm.',
+    rules: ['Trả lời liên tục cho tới khi hết giờ.', 'Đúng liên tiếp 3, 6, 9 câu: điểm nhân 2, 3, 4.', 'Có thể bấm phím 1–4 trên máy tính.'] },
+  { id: 'dung-sai', name: 'Đúng hay Sai', icon: '✅', theme: 'mint', min: 4, desc: 'Quyết định thật nhanh: phép tính / câu này đúng hay sai?',
+    rules: ['Mỗi màn hiện một khẳng định.', 'Bấm ✔ Đúng hoặc ✘ Sai (phím ← →).', 'Đúng liên tiếp được cộng thêm điểm thưởng.'] },
+  { id: 'xep-chu', name: 'Xếp chữ', icon: '🔤', theme: 'ocean', min: 4, needWord: true, desc: 'Xếp các chữ cái thành từ tiếng Anh đúng.',
+    rules: ['Xem nghĩa tiếng Việt, chạm các chữ cái theo đúng thứ tự.', 'Chạm vào ô đã xếp để xoá từ chỗ đó.', 'Dùng gợi ý thì từ đó không được tính đúng.'] },
+  { id: 'dua-xe', name: 'Đua về đích', icon: '🏁', theme: 'track', min: 4, desc: 'Trả lời đúng để xe chạy, về đích trước rô-bốt!',
+    rules: ['Mỗi câu đúng: xe của em tiến 1 bước.', 'Đúng 3 câu liên tiếp: TĂNG TỐC thêm 1 bước.', 'Rô-bốt tự chạy đều – mức càng khó rô-bốt càng nhanh.'] },
 ];
 const gameById = (id) => GAMES.find((g) => g.id === id);
+const SETTINGS = {
+  'bong-bay': { de: { rise: 10, rounds: 10 }, vua: { rise: 8, rounds: 10 }, kho: { rise: 6, rounds: 12 } },
+  'lat-the': { de: { pairs: 6 }, vua: { pairs: 8 }, kho: { pairs: 10 } },
+  'nhanh-tay': { de: { secs: 75 }, vua: { secs: 60 }, kho: { secs: 45 } },
+  'dung-sai': { de: { secs: 60 }, vua: { secs: 45 }, kho: { secs: 30 } },
+  'xep-chu': { de: { hints: 99, words: 8 }, vua: { hints: 3, words: 8 }, kho: { hints: 0, words: 10 } },
+  'dua-xe': { de: { robotMs: 7000 }, vua: { robotMs: 5000 }, kho: { robotMs: 3500 } },
+};
 
-// ---------------------------------------------------------------------
-//  Âm thanh nhỏ (không cần file), có nút tắt
-// ---------------------------------------------------------------------
-let actx;
-function sfx(kind) {
-  if (localStorage.getItem('game-mute') === '1') return;
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const notes = { ok: [660, 880], bad: [220, 170], win: [523, 659, 784, 1046], pop: [900] }[kind] || [440];
-    notes.forEach((f, i) => {
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.type = kind === 'bad' ? 'sawtooth' : 'triangle'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, actx.currentTime + i * 0.09);
-      g.gain.exponentialRampToValueAtTime(0.12, actx.currentTime + i * 0.09 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + i * 0.09 + 0.18);
-      o.connect(g).connect(actx.destination); o.start(actx.currentTime + i * 0.09); o.stop(actx.currentTime + i * 0.09 + 0.2);
-    });
-  } catch { /* trình duyệt không hỗ trợ âm thanh */ }
-}
-
-function useTicker(running, ms = 250) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { if (!running) return; const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t); }, [running]);
-  return now;
+// Đồng hồ trò chơi: chỉ chạy khi không tạm dừng
+function useClock(running) {
+  const [, force] = useState(0);
+  const acc = useRef(0), last = useRef(null);
+  useEffect(() => {
+    if (!running) return;
+    last.current = performance.now();
+    const t = setInterval(() => force((x) => x + 1), 100);
+    return () => { clearInterval(t); acc.current += performance.now() - last.current; last.current = null; };
+  }, [running]);
+  return acc.current + (last.current != null ? performance.now() - last.current : 0);
 }
 const optionsOf = (it) => shuffle([it.a, ...it.wrong.slice(0, 3)]);
 const shortCls = (s) => (String(s).length > 28 ? 'g-xs' : String(s).length > 14 ? 'g-sm' : '');
+const comboMult = (streak) => Math.min(4, 1 + Math.floor(streak / 3));
 
 function Hud({ items }) {
   return html`<div class="g-hud">${items.filter(Boolean).map(([label, val, cls]) => html`<div class=${'g-hud-i ' + (cls || '')}><span>${label}</span><b>${val}</b></div>`)}</div>`;
+}
+function ComboTag({ streak }) {
+  const m = comboMult(streak);
+  if (streak < 2) return null;
+  return html`<div class=${'combo ' + (m >= 3 ? 'hot' : '')} key=${streak}>🔥 ${streak} liên tiếp${m > 1 ? html` · <b>x${m}</b>` : ''}</div>`;
+}
+
+// Phản hồi chung khi trả lời: âm thanh, rung, hạt, chữ bay, rung màn hình
+function feedback(ok, el, stage, text, streak = 0) {
+  if (ok) { sfx('ok', streak); haptic('ok'); burstAt(el, { n: 14 + Math.min(streak, 8) * 3 }); if (text) floatText(el, text, streak >= 3 ? 'hot' : ''); }
+  else { sfx('bad'); haptic('bad'); shake(stage); }
 }
 
 // ---------------------------------------------------------------------
 //  1. BẮN BÓNG BAY
 // ---------------------------------------------------------------------
-function BalloonGame({ items, onDone }) {
-  const rounds = Math.min(10, items.length);
+function BalloonGame({ items, set, paused, onDone, stage }) {
+  const rounds = Math.min(set.rounds, items.length);
   const [idx, setIdx] = useState(0);
   const [lives, setLives] = useState(3);
-  const [score, setScore] = useState(0);
-  const [state, setState] = useState({}); // option → 'pop' | 'bad'
+  const [state, setState] = useState({});
   const [reveal, setReveal] = useState(false);
-  const stats = useRef({ correct: 0, wrong: [], start: Date.now(), score: 0 });
+  const st = useRef({ correct: 0, wrong: [], score: 0, streak: 0, maxCombo: 0, roundAt: 0 });
+  const clock = useClock(!paused);
   const it = items[idx % items.length];
   const opts = useMemo(() => optionsOf(it), [idx]);
-  const speed = Math.max(5, 9 - idx * 0.4);
-  const roundStart = useRef(Date.now());
+  const speed = Math.max(set.rise - 2.5, set.rise - idx * 0.2);
   const lock = useRef(false);
+  useEffect(() => { st.current.roundAt = clock; }, [idx]);
 
   function next(livesLeft) {
     setTimeout(() => {
       if (idx + 1 >= rounds || livesLeft <= 0) {
-        onDone({ score: stats.current.score, correct: stats.current.correct, total: Math.min(idx + 1, rounds), wrong: stats.current.wrong, seconds: (Date.now() - stats.current.start) / 1000 });
+        const s = st.current;
+        onDone({ score: s.score, correct: s.correct, total: Math.min(idx + 1, rounds), wrong: s.wrong, seconds: clock / 1000, maxCombo: s.maxCombo,
+          note: livesLeft <= 0 ? '💔 Hết tim rồi – chơi lại nhé!' : null });
         return;
       }
-      setIdx(idx + 1); setState({}); setReveal(false); lock.current = false; roundStart.current = Date.now();
-    }, 750);
+      setIdx(idx + 1); setState({}); setReveal(false); lock.current = false;
+    }, 800);
   }
-  function tap(o) {
-    if (lock.current || state[o]) return;
+  function tap(o, e) {
+    if (paused || lock.current || state[o]) return;
+    const s = st.current;
     if (o === it.a) {
-      lock.current = true; sfx('pop');
-      const bonus = Math.max(0, Math.round(10 - (Date.now() - roundStart.current) / 1000));
-      stats.current.score += 10 + bonus; setScore(stats.current.score); stats.current.correct++;
-      setState((s) => ({ ...s, [o]: 'pop' })); next(lives);
+      lock.current = true; s.streak++; s.maxCombo = Math.max(s.maxCombo, s.streak);
+      const pts = (10 + Math.max(0, Math.round(10 - (clock - s.roundAt) / 1000))) * comboMult(s.streak);
+      s.score += pts; s.correct++;
+      sfx('pop', s.streak); feedback(true, e.currentTarget, stage, '+' + pts, s.streak);
+      setState((x) => ({ ...x, [o]: 'pop' })); next(lives);
     } else {
-      sfx('bad'); setState((s) => ({ ...s, [o]: 'bad' }));
-      if (!stats.current.wrong.includes(it)) stats.current.wrong.push(it);
+      s.streak = 0; feedback(false, null, stage);
+      setState((x) => ({ ...x, [o]: 'bad' }));
+      if (!s.wrong.includes(it)) s.wrong.push(it);
       const l = lives - 1; setLives(l);
       if (l <= 0) { lock.current = true; setReveal(true); next(0); }
     }
   }
   function escaped(o) {
     if (o !== it.a || lock.current) return;
-    lock.current = true; sfx('bad'); setReveal(true);
-    if (!stats.current.wrong.includes(it)) stats.current.wrong.push(it);
+    lock.current = true; st.current.streak = 0; feedback(false, null, stage); setReveal(true);
+    if (!st.current.wrong.includes(it)) st.current.wrong.push(it);
     const l = lives - 1; setLives(l); next(l);
   }
   return html`
-    <${Hud} items=${[['Câu', `${idx + 1}/${rounds}`], ['Mạng', '❤️'.repeat(lives) + '🤍'.repeat(3 - lives)], ['Điểm', score, 'hl']]} />
-    <div class="g-question">${plainMath(it.q)}</div>
-    <div class="balloon-sky" key=${idx}>
+    <${Hud} items=${[['Câu', `${idx + 1}/${rounds}`], ['Tim', '❤️'.repeat(lives) + '🤍'.repeat(3 - lives)], ['Điểm', st.current.score, 'hl']]} />
+    <${ComboTag} streak=${st.current.streak} />
+    <div class="g-question" key=${'q' + idx}>${plainMath(it.q)}</div>
+    <div class=${'balloon-sky ' + (paused ? 'paused' : '')} key=${idx}>
+      <div class="cloud c1"></div><div class="cloud c2"></div>
       ${opts.map((o, i) => html`
         <button class=${'balloon c' + (i % 4) + ' ' + (state[o] || '') + (reveal && o === it.a ? ' reveal' : '')}
-          style=${`left:${6 + i * 23.5}%;--rise:${(speed + i * 0.35).toFixed(2)}s;animation-delay:${i * 0.12}s`}
-          onClick=${() => tap(o)} onAnimationEnd=${(e) => e.animationName === 'rise' && escaped(o)}>
+          style=${`left:${5 + i * 23.5}%;--rise:${(speed + i * 0.35).toFixed(2)}s;animation-delay:${i * 0.15}s`}
+          onClick=${(e) => tap(o, e)} onAnimationEnd=${(e) => e.animationName === 'rise' && escaped(o)}>
           <span class=${shortCls(o)}>${plainMath(o)}</span>
         </button>`)}
     </div>`;
@@ -108,177 +131,198 @@ function BalloonGame({ items, onDone }) {
 // ---------------------------------------------------------------------
 //  2. LẬT THẺ TÌM CẶP
 // ---------------------------------------------------------------------
-function MemoryGame({ items, onDone }) {
-  const pairs = Math.min(8, items.length);
+function MemoryGame({ items, set, paused, onDone, stage }) {
+  const pairs = Math.min(set.pairs, items.length);
   const cards = useMemo(() => shuffle(items.slice(0, pairs).flatMap((it, pid) => [
     { key: pid + 'q', pid, side: 'q', text: it.q }, { key: pid + 'a', pid, side: 'a', text: it.a }])), []);
   const [open, setOpen] = useState([]);
   const [done, setDone] = useState([]);
   const [misses, setMisses] = useState(0);
-  const start = useRef(Date.now());
-  const now = useTicker(done.length < pairs, 1000);
+  const st = useRef({ streak: 0, maxCombo: 0, score: 0 });
+  const clock = useClock(!paused && done.length < pairs);
 
-  function flip(c) {
-    if (open.length === 2 || open.includes(c.key) || done.includes(c.pid)) return;
+  function flip(c, e) {
+    if (paused || open.length === 2 || open.includes(c.key) || done.includes(c.pid)) return;
+    sfx('flip');
     const o = [...open, c.key];
     setOpen(o);
     if (o.length < 2) return;
     const [a, b] = o.map((k) => cards.find((x) => x.key === k));
+    const s = st.current;
     if (a.pid === b.pid) {
-      sfx('ok');
+      s.streak++; s.maxCombo = Math.max(s.maxCombo, s.streak);
+      const pts = 20 * comboMult(s.streak); s.score += pts;
+      const el = e.currentTarget;
+      setTimeout(() => feedback(true, el, stage, '+' + pts, s.streak), 250);
       const d = [...done, a.pid]; setDone(d); setOpen([]);
       if (d.length === pairs) {
-        const secs = (Date.now() - start.current) / 1000;
-        // lật sai khoảng bằng số cặp là bình thường (chưa biết thẻ nào ở đâu); sai nhiều hơn mới trừ
-        setTimeout(() => onDone({ score: Math.max(10, 200 - misses * 8 - Math.round(secs)), correct: Math.max(0, pairs - Math.max(0, misses - pairs)), total: pairs,
-          wrong: [], seconds: secs }), 600);
+        const secs = clock / 1000;
+        const bonus = Math.max(0, Math.round(pairs * 12 - secs)) * 2;
+        setTimeout(() => onDone({ score: s.score + bonus, correct: Math.max(0, pairs - Math.max(0, misses - pairs)), total: pairs,
+          wrong: [], seconds: secs, maxCombo: s.maxCombo, note: bonus ? `⏱ Thưởng tốc độ: +${bonus}` : null }), 700);
       }
     } else {
-      sfx('bad'); setMisses((m) => m + 1);
-      setTimeout(() => setOpen([]), 850);
+      s.streak = 0;
+      setTimeout(() => { sfx('bad'); haptic('bad'); setOpen([]); }, 750);
+      setMisses((m) => m + 1);
     }
   }
   return html`
-    <${Hud} items=${[['Đã ghép', `${done.length}/${pairs}`], ['Lật sai', misses], ['Thời gian', Math.round((now - start.current) / 1000) + 's', 'hl']]} />
-    <p class="g-tip">Ghép mỗi <b>câu hỏi</b> (thẻ tím ❓) với <b>đáp án</b> (thẻ cam 💡) của nó.</p>
-    <div class="mem-grid">
+    <${Hud} items=${[['Đã ghép', `${done.length}/${pairs}`], ['Lật sai', misses], ['Thời gian', Math.round(clock / 1000) + 's'], ['Điểm', st.current.score, 'hl']]} />
+    <${ComboTag} streak=${st.current.streak} />
+    <div class=${'mem-grid p' + pairs}>
       ${cards.map((c) => { const shown = open.includes(c.key) || done.includes(c.pid); return html`
-        <button class=${'mem-card ' + c.side + (shown ? ' shown' : '') + (done.includes(c.pid) ? ' done' : '')} onClick=${() => flip(c)}>
-          <span class="mem-back">${c.side === 'q' ? '❓' : '💡'}</span>
-          <span class=${'mem-front ' + shortCls(c.text)}>${plainMath(c.text)}</span>
+        <button class=${'mem-card ' + c.side + (shown ? ' shown' : '') + (done.includes(c.pid) ? ' done' : '')} onClick=${(e) => flip(c, e)} aria-label=${shown ? c.text : 'Thẻ úp'}>
+          <span class="mem-inner">
+            <span class="mem-back">${c.side === 'q' ? '❓' : '💡'}</span>
+            <span class=${'mem-front ' + shortCls(c.text)}>${plainMath(c.text)}</span>
+          </span>
         </button>`; })}
     </div>`;
 }
 
 // ---------------------------------------------------------------------
-//  3. NHANH TAY 60 GIÂY
+//  3. NHANH TAY
 // ---------------------------------------------------------------------
-function SpeedGame({ items, onDone, seconds = 60 }) {
+function SpeedGame({ items, set, paused, onDone, stage }) {
+  const secs = set.secs;
   const [pos, setPos] = useState(0);
-  const [score, setScore] = useState(0);
-  const [streak, setStreak] = useState(0);
   const [flash, setFlash] = useState('');
-  const st = useRef({ correct: 0, total: 0, wrong: [], start: Date.now(), ended: false });
-  const now = useTicker(true, 200);
-  const left = Math.max(0, seconds - (now - st.current.start) / 1000);
+  const st = useRef({ correct: 0, total: 0, wrong: [], score: 0, streak: 0, maxCombo: 0, ended: false });
+  const clock = useClock(!paused);
+  const left = Math.max(0, secs - clock / 1000);
   const it = items[pos % items.length];
   const opts = useMemo(() => optionsOf(it), [pos]);
-  const mult = Math.min(3, 1 + Math.floor(streak / 3));
+  const lastTick = useRef(99);
+  const s = st.current;
 
   useEffect(() => {
-    if (left <= 0 && !st.current.ended) {
-      st.current.ended = true;
-      onDone({ score, correct: st.current.correct, total: st.current.total, wrong: st.current.wrong, seconds });
-    }
-  }, [left <= 0]);
-  function answer(o) {
-    if (st.current.ended) return;
-    st.current.total++;
-    if (o === it.a) { sfx('ok'); st.current.correct++; setScore((s) => s + 10 * mult); setStreak((s) => s + 1); setFlash('ok'); }
-    else { sfx('bad'); setStreak(0); setFlash('bad'); if (!st.current.wrong.includes(it)) st.current.wrong.push(it); }
-    setTimeout(() => setFlash(''), 250);
+    const l = Math.ceil(left);
+    if (l <= 5 && l > 0 && l !== lastTick.current) { lastTick.current = l; sfx('tick'); }
+    if (left <= 0 && !s.ended) { s.ended = true; onDone({ score: s.score, correct: s.correct, total: s.total, wrong: s.wrong, seconds: secs, maxCombo: s.maxCombo }); }
+  }, [Math.ceil(left)]);
+  function answer(o, el) {
+    if (paused || s.ended) return;
+    s.total++;
+    if (o === it.a) {
+      s.correct++; s.streak++; s.maxCombo = Math.max(s.maxCombo, s.streak);
+      const pts = 10 * comboMult(s.streak); s.score += pts;
+      feedback(true, el, stage, '+' + pts, s.streak); setFlash('ok');
+    } else { s.streak = 0; feedback(false, el, stage); setFlash('bad'); if (!s.wrong.includes(it)) s.wrong.push(it); }
+    setTimeout(() => setFlash(''), 220);
     setPos((p) => p + 1);
   }
+  const btns = useRef([]);
   useEffect(() => {
-    const h = (e) => { const n = Number(e.key); if (n >= 1 && n <= opts.length) answer(opts[n - 1]); };
+    const h = (e) => { const n = Number(e.key); if (n >= 1 && n <= opts.length) answer(opts[n - 1], btns.current[n - 1]); };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
   return html`
-    <${Hud} items=${[['Còn lại', Math.ceil(left) + 's', left < 10 ? 'danger' : ''], ['Chuỗi đúng', streak + (mult > 1 ? ` (x${mult})` : '')], ['Điểm', score, 'hl']]} />
-    <div class="g-timebar"><i style=${`width:${(left / seconds) * 100}%`}></i></div>
-    <div class=${'g-question big ' + flash}>${plainMath(it.q)}</div>
+    <${Hud} items=${[['Còn lại', Math.ceil(left) + 's', left < 10 ? 'danger' : ''], ['Đúng', s.correct], ['Điểm', s.score, 'hl']]} />
+    <div class="g-timebar"><i style=${`width:${(left / secs) * 100}%`}></i></div>
+    <${ComboTag} streak=${s.streak} />
+    <div class=${'g-question big ' + flash} key=${'q' + pos}>${plainMath(it.q)}</div>
     <div class="g-options">
-      ${opts.map((o, i) => html`<button class="g-opt" onClick=${() => answer(o)}><kbd>${i + 1}</kbd><span class=${shortCls(o)}>${plainMath(o)}</span></button>`)}
+      ${opts.map((o, i) => html`<button class=${'g-opt o' + i} ref=${(el) => (btns.current[i] = el)} onClick=${(e) => answer(o, e.currentTarget)}>
+        <kbd>${i + 1}</kbd><span class=${shortCls(o)}>${plainMath(o)}</span></button>`)}
     </div>`;
 }
 
 // ---------------------------------------------------------------------
 //  4. ĐÚNG HAY SAI
 // ---------------------------------------------------------------------
-function TrueFalseGame({ items, onDone, seconds = 45 }) {
+function TrueFalseGame({ items, set, paused, onDone, stage }) {
+  const secs = set.secs;
   const [pos, setPos] = useState(0);
-  const [score, setScore] = useState(0);
   const [flash, setFlash] = useState('');
-  const st = useRef({ correct: 0, total: 0, wrong: [], start: Date.now(), ended: false });
-  const now = useTicker(true, 200);
-  const left = Math.max(0, seconds - (now - st.current.start) / 1000);
+  const st = useRef({ correct: 0, total: 0, wrong: [], score: 0, streak: 0, maxCombo: 0, ended: false, busy: false });
+  const clock = useClock(!paused);
+  const left = Math.max(0, secs - clock / 1000);
   const it = items[pos % items.length];
   const shown = useMemo(() => (Math.random() < 0.5 ? { v: it.a, truth: true } : { v: it.wrong[rand(0, it.wrong.length - 1)], truth: false }), [pos]);
+  const yes = useRef(), no = useRef();
+  const s = st.current;
+  const lastTick = useRef(99);
 
   useEffect(() => {
-    if (left <= 0 && !st.current.ended) {
-      st.current.ended = true;
-      onDone({ score, correct: st.current.correct, total: st.current.total, wrong: st.current.wrong, seconds });
-    }
-  }, [left <= 0]);
+    const l = Math.ceil(left);
+    if (l <= 5 && l > 0 && l !== lastTick.current) { lastTick.current = l; sfx('tick'); }
+    if (left <= 0 && !s.ended) { s.ended = true; onDone({ score: s.score, correct: s.correct, total: s.total, wrong: s.wrong, seconds: secs, maxCombo: s.maxCombo }); }
+  }, [Math.ceil(left)]);
   function answer(says) {
-    if (st.current.ended) return;
-    st.current.total++;
-    if (says === shown.truth) { sfx('ok'); st.current.correct++; setScore((s) => s + 10); setFlash('ok'); }
-    else { sfx('bad'); setFlash('bad'); if (!st.current.wrong.includes(it)) st.current.wrong.push(it); }
-    setTimeout(() => { setFlash(''); setPos((p) => p + 1); }, 280);
+    if (paused || s.ended || s.busy) return;
+    s.busy = true; s.total++;
+    const el = says ? yes.current : no.current;
+    if (says === shown.truth) {
+      s.correct++; s.streak++; s.maxCombo = Math.max(s.maxCombo, s.streak);
+      const pts = 10 + (s.streak >= 3 ? 5 * Math.min(s.streak - 2, 4) : 0); s.score += pts;
+      feedback(true, el, stage, '+' + pts, s.streak); setFlash('ok');
+    } else { s.streak = 0; feedback(false, el, stage); setFlash('bad'); if (!s.wrong.includes(it)) s.wrong.push(it); }
+    setTimeout(() => { setFlash(''); setPos((p) => p + 1); s.busy = false; }, 260);
   }
   useEffect(() => {
-    const h = (e) => { if (e.key === 'ArrowLeft' || e.key === 'd') answer(true); if (e.key === 'ArrowRight' || e.key === 's') answer(false); };
+    const h = (e) => { if (e.key === 'ArrowLeft') answer(true); if (e.key === 'ArrowRight') answer(false); };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
   return html`
-    <${Hud} items=${[['Còn lại', Math.ceil(left) + 's', left < 10 ? 'danger' : ''], ['Đúng', st.current.correct], ['Điểm', score, 'hl']]} />
-    <div class="g-timebar"><i style=${`width:${(left / seconds) * 100}%`}></i></div>
-    <div class=${'g-question big tf ' + flash}>${plainMath(statement(it, shown.v))}</div>
+    <${Hud} items=${[['Còn lại', Math.ceil(left) + 's', left < 10 ? 'danger' : ''], ['Đúng', s.correct], ['Điểm', s.score, 'hl']]} />
+    <div class="g-timebar"><i style=${`width:${(left / secs) * 100}%`}></i></div>
+    <${ComboTag} streak=${s.streak} />
+    <div class=${'tf-card ' + flash} key=${'c' + pos}>${plainMath(statement(it, shown.v))}</div>
     <div class="tf-btns">
-      <button class="tf-yes" onClick=${() => answer(true)}>✔ Đúng <kbd>←</kbd></button>
-      <button class="tf-no" onClick=${() => answer(false)}>✘ Sai <kbd>→</kbd></button>
+      <button class="tf-yes" ref=${yes} onClick=${() => answer(true)}>✔ Đúng <kbd>←</kbd></button>
+      <button class="tf-no" ref=${no} onClick=${() => answer(false)}>✘ Sai <kbd>→</kbd></button>
     </div>`;
 }
 
 // ---------------------------------------------------------------------
-//  5. XẾP CHỮ (từ tiếng Anh)
+//  5. XẾP CHỮ
 // ---------------------------------------------------------------------
-function ScrambleGame({ items, onDone }) {
-  const words = useMemo(() => items.filter(canScramble).slice(0, 8), []);
+function ScrambleGame({ items, set, paused, onDone, stage }) {
+  const words = useMemo(() => items.filter(canScramble).slice(0, set.words), []);
   const [pos, setPos] = useState(0);
-  const [picked, setPicked] = useState([]); // chỉ số ô chữ đã chọn
-  const [score, setScore] = useState(0);
-  const [shake, setShake] = useState(false);
+  const [picked, setPicked] = useState([]);
+  const [shakeIt, setShake] = useState(false);
   const [solved, setSolved] = useState(false);
-  const st = useRef({ correct: 0, wrong: [], start: Date.now(), hinted: false, score: 0 });
+  const [hints, setHints] = useState(set.hints);
+  const st = useRef({ correct: 0, wrong: [], hinted: false, score: 0, streak: 0, maxCombo: 0 });
+  const clock = useClock(!paused);
   const it = words[pos];
   const target = it.word.toUpperCase();
-  const tiles = useMemo(() => {
-    let t; do { t = shuffle(target.split('')); } while (t.join('') === target && target.length > 2);
-    return t;
-  }, [pos]);
+  const tiles = useMemo(() => { let t; do { t = shuffle(target.split('')); } while (t.join('') === target && target.length > 2); return t; }, [pos]);
+  const sol = useMemo(() => { const used = new Set(); return target.split('').map((ch) => { const j = tiles.findIndex((t, k) => t === ch && !used.has(k)); used.add(j); return j; }); }, [pos]);
   const guess = picked.map((i) => tiles[i]).join('');
-  // thứ tự ô chữ đúng (để gợi ý)
-  const sol = useMemo(() => {
-    const used = new Set();
-    return target.split('').map((ch) => { const j = tiles.findIndex((t, k) => t === ch && !used.has(k)); used.add(j); return j; });
-  }, [pos]);
+  const slotsRef = useRef();
+  const s = st.current;
 
   function finishWord(ok) {
-    if (ok) { sfx('ok'); st.current.correct += st.current.hinted ? 0 : 1; st.current.score += st.current.hinted ? 5 : 15; setScore(st.current.score); }
-    if ((!ok || st.current.hinted) && !st.current.wrong.includes(it)) st.current.wrong.push(it);
+    if (ok && !s.hinted) {
+      s.correct++; s.streak++; s.maxCombo = Math.max(s.maxCombo, s.streak);
+      const pts = (10 + target.length * 2) * comboMult(s.streak); s.score += pts;
+      feedback(true, slotsRef.current, stage, '+' + pts, s.streak);
+    } else if (ok) { s.streak = 0; s.score += 5; sfx('ok'); }
+    if ((!ok || s.hinted) && !s.wrong.includes(it)) s.wrong.push(it);
     setSolved(true);
     setTimeout(() => {
       if (pos + 1 >= words.length) {
-        onDone({ score: st.current.score, correct: st.current.correct, total: words.length, wrong: st.current.wrong, seconds: (Date.now() - st.current.start) / 1000 });
+        onDone({ score: s.score, correct: s.correct, total: words.length, wrong: s.wrong, seconds: clock / 1000, maxCombo: s.maxCombo });
         return;
       }
-      setPos(pos + 1); setPicked([]); setSolved(false); st.current.hinted = false;
-    }, 900);
+      setPos(pos + 1); setPicked([]); setSolved(false); s.hinted = false;
+    }, 950);
   }
   function tap(i) {
-    if (solved || picked.includes(i)) return;
+    if (paused || solved || picked.includes(i)) return;
+    sfx('tap');
     const p = [...picked, i]; setPicked(p);
     if (p.length === target.length) {
       if (p.map((k) => tiles[k]).join('') === target) finishWord(true);
-      else { sfx('bad'); setShake(true); setTimeout(() => { setShake(false); setPicked([]); }, 500); }
+      else { s.streak = 0; sfx('bad'); haptic('bad'); setShake(true); setTimeout(() => { setShake(false); setPicked([]); }, 500); }
     }
   }
   function hint() {
-    // giữ phần em xếp đúng, đặt thêm 1 chữ cái đúng tiếp theo
-    st.current.hinted = true;
+    if (!hints || solved) return;
+    s.hinted = true; setHints(hints - 1);
     let k = 0;
     while (k < picked.length && tiles[picked[k]] === target[k]) k++;
     const p = sol.slice(0, k + 1);
@@ -286,144 +330,270 @@ function ScrambleGame({ items, onDone }) {
     if (p.length === target.length) finishWord(true);
   }
   return html`
-    <${Hud} items=${[['Từ', `${pos + 1}/${words.length}`], ['Đúng', st.current.correct], ['Điểm', score, 'hl']]} />
-    <div class="g-question">Nghĩa: <b>${it.a}</b></div>
-    <div class=${'scr-slots ' + (shake ? 'shake' : '') + (solved ? ' solved' : '')}>
-      ${target.split('').map((_, k) => html`<span class="scr-slot" onClick=${() => !solved && setPicked(picked.slice(0, k))}>${solved ? target[k] : guess[k] || ''}</span>`)}
+    <${Hud} items=${[['Từ', `${pos + 1}/${words.length}`], ['Đúng', s.correct], ['Điểm', s.score, 'hl']]} />
+    <${ComboTag} streak=${s.streak} />
+    <div class="g-question" key=${'q' + pos}>Nghĩa: <b>${it.a}</b></div>
+    <div ref=${slotsRef} class=${'scr-slots ' + (shakeIt ? 'shake' : '') + (solved ? ' solved' : '')}>
+      ${target.split('').map((_, k) => html`<span class=${'scr-slot ' + (guess[k] ? 'filled' : '')} onClick=${() => !solved && setPicked(picked.slice(0, k))}>${solved ? target[k] : guess[k] || ''}</span>`)}
     </div>
     <div class="scr-tiles">
       ${tiles.map((ch, i) => html`<button class=${'scr-tile ' + (picked.includes(i) ? 'used' : '')} onClick=${() => tap(i)}>${ch}</button>`)}
     </div>
     <div class="row center-row">
-      <button class="btn sm" disabled=${solved} onClick=${() => setPicked(picked.slice(0, -1))}>⌫ Xoá</button>
-      <button class="btn sm" disabled=${solved} onClick=${hint}>💡 Gợi ý 1 chữ</button>
-      <button class="btn sm ghost" disabled=${solved} onClick=${() => { setPicked([]); finishWord(false); }}>Bỏ qua</button>
+      <button class="g-btn ghost" disabled=${solved} onClick=${() => setPicked(picked.slice(0, -1))}>⌫ Xoá</button>
+      <button class="g-btn ghost" disabled=${solved || !hints} onClick=${hint}>💡 Gợi ý${hints < 99 ? ` (${hints})` : ''}</button>
+      <button class="g-btn ghost" disabled=${solved} onClick=${() => { setPicked([]); s.streak = 0; finishWord(false); }}>Bỏ qua</button>
     </div>`;
 }
 
 // ---------------------------------------------------------------------
 //  6. ĐUA VỀ ĐÍCH
 // ---------------------------------------------------------------------
-const ROBOT = { de: { label: 'Dễ', ms: 7000 }, vua: { label: 'Vừa', ms: 5000 }, kho: { label: 'Khó', ms: 3500 } };
-function RaceGame({ items, onDone }) {
+function RaceGame({ items, set, paused, onDone, stage }) {
   const GOAL = 10;
-  const [level, setLevel] = useState('');
   const [me, setMe] = useState(0);
   const [pos, setPos] = useState(0);
   const [flash, setFlash] = useState('');
-  const st = useRef({ correct: 0, total: 0, wrong: [], start: 0, ended: false });
-  const now = useTicker(!!level, 200);
-  const robot = level ? Math.min(GOAL, Math.floor((now - st.current.start) / ROBOT[level].ms)) : 0;
+  const [boost, setBoost] = useState(false);
+  const st = useRef({ correct: 0, total: 0, wrong: [], streak: 0, maxCombo: 0, ended: false });
+  const clock = useClock(!paused && !st.current.ended);
+  const robot = Math.min(GOAL, Math.floor(clock / set.robotMs));
   const it = items[pos % items.length];
   const opts = useMemo(() => optionsOf(it), [pos]);
+  const carRef = useRef();
+  const s = st.current;
 
   function end(win) {
-    if (st.current.ended) return;
-    st.current.ended = true; sfx(win ? 'win' : 'bad');
-    setTimeout(() => onDone({ score: st.current.correct * 10 + (win ? 50 : 0), correct: st.current.correct, total: st.current.total,
-      wrong: st.current.wrong, seconds: (Date.now() - st.current.start) / 1000, note: win ? '🏆 Em về đích trước rô-bốt!' : '🤖 Rô-bốt về trước rồi, thử lại nhé!' }), 700);
+    if (s.ended) return;
+    s.ended = true;
+    if (!win) { sfx('lose'); }
+    setTimeout(() => onDone({ score: s.correct * 10 + (win ? 100 : 0) + (win ? Math.max(0, (GOAL - robot) * 10) : 0), correct: s.correct, total: s.total,
+      wrong: s.wrong, seconds: clock / 1000, maxCombo: s.maxCombo, win, note: win ? '🏆 Em về đích trước rô-bốt!' : '🤖 Rô-bốt về trước rồi – thử lại nhé!' }), 900);
   }
-  useEffect(() => { if (level && robot >= GOAL && me < GOAL) end(false); }, [robot]);
-  function answer(o) {
-    if (st.current.ended) return;
-    st.current.total++;
-    if (o === it.a) { sfx('ok'); st.current.correct++; const m = me + 1; setMe(m); setFlash('ok'); if (m >= GOAL) end(true); }
-    else { sfx('bad'); setFlash('bad'); if (!st.current.wrong.includes(it)) st.current.wrong.push(it); }
+  useEffect(() => { if (robot >= GOAL && me < GOAL) end(false); }, [robot]);
+  function answer(o, el) {
+    if (paused || s.ended) return;
+    s.total++;
+    if (o === it.a) {
+      s.correct++; s.streak++; s.maxCombo = Math.max(s.maxCombo, s.streak);
+      const extra = s.streak > 0 && s.streak % 3 === 0 ? 1 : 0;
+      const m = Math.min(GOAL, me + 1 + extra); setMe(m); setFlash('ok');
+      feedback(true, el, stage, extra ? 'TĂNG TỐC! 🚀' : '+1 bước', s.streak);
+      if (extra) { setBoost(true); setTimeout(() => setBoost(false), 900); burstAt(carRef.current, { n: 20 }); }
+      if (m >= GOAL) end(true);
+    } else { s.streak = 0; setFlash('bad'); feedback(false, el, stage); if (!s.wrong.includes(it)) s.wrong.push(it); }
     setTimeout(() => setFlash(''), 250);
     setPos((p) => p + 1);
   }
-  if (!level) return html`
-    <div class="card center stack race-pick">
-      <h3>Chọn tốc độ của rô-bốt 🤖</h3>
-      <div class="row center-row">
-        ${Object.entries(ROBOT).map(([k, v]) => html`<button class="btn" onClick=${() => { st.current.start = Date.now(); setLevel(k); }}>${v.label} <span class="muted small">(${v.ms / 1000}s/bước)</span></button>`)}
-      </div>
-    </div>`;
+  const pctOf = (v) => `calc(${(v / GOAL) * 100}% - ${(v / GOAL) * 40}px)`;
   return html`
-    <div class="race-track">
-      <div class="lane"><span class="lane-name">Em</span><div class="road"><span class="car" style=${`left:calc(${(me / GOAL) * 100}% - ${(me / GOAL) * 34}px)`}>🏎️</span></div><span class="flag">🏁</span></div>
-      <div class="lane"><span class="lane-name">Rô-bốt</span><div class="road"><span class="car" style=${`left:calc(${(robot / GOAL) * 100}% - ${(robot / GOAL) * 34}px)`}>🤖</span></div><span class="flag">🏁</span></div>
+    <div class=${'race-track ' + (paused ? 'paused' : '')}>
+      <div class="lane"><span class="lane-name">Em</span><div class="road"><span ref=${carRef} class=${'car me ' + (boost ? 'boost' : '')} style=${`left:${pctOf(me)}`}>🏎️</span></div><span class="flag">🏁</span></div>
+      <div class="lane"><span class="lane-name">Rô-bốt</span><div class="road"><span class="car bot" style=${`left:${pctOf(robot)}`}>🤖</span></div><span class="flag">🏁</span></div>
+      <div class="race-score"><b>${me}</b> / ${GOAL} bước · rô-bốt <b>${robot}</b></div>
     </div>
-    <div class=${'g-question big ' + flash}>${plainMath(it.q)}</div>
+    <${ComboTag} streak=${s.streak} />
+    <div class=${'g-question big ' + flash} key=${'q' + pos}>${plainMath(it.q)}</div>
     <div class="g-options">
-      ${opts.map((o, i) => html`<button class="g-opt" onClick=${() => answer(o)}><kbd>${i + 1}</kbd><span class=${shortCls(o)}>${plainMath(o)}</span></button>`)}
+      ${opts.map((o, i) => html`<button class=${'g-opt o' + i} onClick=${(e) => answer(o, e.currentTarget)}><kbd>${i + 1}</kbd><span class=${shortCls(o)}>${plainMath(o)}</span></button>`)}
     </div>`;
 }
 
 const PLAY = { 'bong-bay': BalloonGame, 'lat-the': MemoryGame, 'nhanh-tay': SpeedGame, 'dung-sai': TrueFalseGame, 'xep-chu': ScrambleGame, 'dua-xe': RaceGame };
 
 // ---------------------------------------------------------------------
-//  Khung chơi + màn hình kết quả
+//  Màn chơi toàn màn hình: đếm ngược → chơi (tạm dừng được) → kết quả
 // ---------------------------------------------------------------------
-function GamePlay({ game, pack, profile, onExit }) {
+function GameScreen({ game, pack, diff, profile, sessions, onExit, onSaved, onChangeDiff }) {
   const [round, setRound] = useState(0);
+  const [phase, setPhase] = useState('count'); // count | play | result
+  const [count, setCount] = useState(3);
+  const [paused, setPaused] = useState(false);
   const [res, setRes] = useState(null);
-  const [stars, setStars] = useState(null); // null: chưa lưu
-  const [mute, setMute] = useState(localStorage.getItem('game-mute') === '1');
+  const [mute, setMuteS] = useState(isMuted());
+  const stage = useRef();
   const items = useMemo(() => (pack.regen ? pack.regen() : shuffle(pack.items)), [round]);
   const G = PLAY[game.id];
+  const set = SETTINGS[game.id][diff];
+
+  // khoá cuộn trang phía sau, phím Esc = tạm dừng
+  useEffect(() => {
+    document.body.classList.add('game-open');
+    return () => document.body.classList.remove('game-open');
+  }, []);
+  useEffect(() => {
+    const h = (e) => { if (e.key === 'Escape' && phase === 'play') setPaused((p) => !p); };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  }, [phase]);
+  // tự tạm dừng khi chuyển sang ứng dụng/tab khác
+  useEffect(() => {
+    const h = () => { if (document.hidden && phase === 'play') setPaused(true); };
+    document.addEventListener('visibilitychange', h); return () => document.removeEventListener('visibilitychange', h);
+  }, [phase]);
+  // đếm ngược 3-2-1
+  useEffect(() => {
+    if (phase !== 'count') return;
+    if (count === 0) { sfx('go'); const t = setTimeout(() => setPhase('play'), 600); return () => clearTimeout(t); }
+    sfx('tick');
+    const t = setTimeout(() => setCount(count - 1), 700);
+    return () => clearTimeout(t);
+  }, [phase, count]);
 
   async function done(r) {
-    const pct = r.total ? r.correct / r.total : 0;
-    if (pct >= 0.8 && r.total >= 4) sfx('win');
-    setRes({ ...r, score: Math.round(r.score) });
-    if (profile.role !== 'student') { setStars(-1); return; }
-    try {
-      const s = await rpc('finish_game', { p_game: game.name, p_pack: pack.label, p_score: Math.round(r.score), p_correct: r.correct, p_total: r.total, p_seconds: Math.round(r.seconds) });
-      setStars(s);
-    } catch (e) { setStars(0); toast(e.message, 'error'); }
+    const mult = DIFFS[diff].mult;
+    const score = Math.round(r.score * mult);
+    const label = `${pack.label} · ${DIFFS[diff].label}`.slice(0, 120);
+    const session = { game: game.name, pack: label, score, correct: r.correct, total: r.total, seconds: Math.round(r.seconds), created_at: new Date().toISOString(), stars: 0 };
+    const before = progressOf(sessions);
+    const after = progressOf([...sessions, session]);
+    const stars = roundStars(r.correct, r.total);
+    const out = { ...r, score, stars, session, before, after,
+      xp: after.xp - before.xp, record: score > (before.best[game.id] || 0) && before.best[game.id] > 0,
+      newBadges: BADGES.filter((b) => after.badges.includes(b.id) && !before.badges.includes(b.id)),
+      challenge: doneChallenge(session) && !before.challengeToday, reward: null };
+    setRes(out); setPhase('result');
+    if (stars >= 2 || r.win) { sfx('win'); haptic('win'); confetti(stars === 3 ? 160 : 90); } else if (stars === 0) sfx('lose');
+    if (profile.role === 'student') {
+      try {
+        const got = await rpc('finish_game', { p_game: game.name, p_pack: label, p_score: score, p_correct: r.correct, p_total: r.total, p_seconds: Math.round(r.seconds) });
+        session.stars = got || 0;
+        setRes((x) => ({ ...x, reward: got || 0 }));
+      } catch (e) { setRes((x) => ({ ...x, reward: 0 })); toast(e.message, 'error'); }
+    }
+    onSaved(session);
   }
-  const again = () => { setRes(null); setStars(null); setRound((x) => x + 1); };
+  const again = () => { setRes(null); setPaused(false); setCount(3); setPhase('count'); setRound((x) => x + 1); };
 
   return html`
-    <div class="g-top">
-      <button class="btn sm ghost" onClick=${onExit}>← Trò khác</button>
-      <div class="g-title"><span>${game.icon}</span> ${game.name}<small>${pack.label}</small></div>
-      <button class="btn sm ghost" title=${mute ? 'Bật âm thanh' : 'Tắt âm thanh'}
-        onClick=${() => { localStorage.setItem('game-mute', mute ? '0' : '1'); setMute(!mute); }}>${mute ? '🔇' : '🔊'}</button>
-    </div>
-    ${res ? html`<${ResultCard} res=${res} stars=${stars} onAgain=${again} onExit=${onExit} profile=${profile} />`
-      : html`<div class="g-stage" key=${round}><${G} items=${items} onDone=${done} /></div>`}`;
+    <div class=${'game-screen theme-' + game.theme} role="dialog" aria-label=${game.name}>
+      <div class="gs-top">
+        ${phase === 'play' ? html`<button class="gs-btn" aria-label="Tạm dừng" onClick=${() => setPaused(true)}>⏸</button>`
+          : html`<button class="gs-btn" aria-label="Thoát" onClick=${onExit}>✕</button>`}
+        <div class="gs-title"><span>${game.icon} ${game.name}</span><small>${pack.label} · ${DIFFS[diff].label}</small></div>
+        <button class="gs-btn" aria-label=${mute ? 'Bật âm thanh' : 'Tắt âm thanh'} onClick=${() => { setMuted(!mute); setMuteS(!mute); }}>${mute ? '🔇' : '🔊'}</button>
+      </div>
+      <div class="gs-body" ref=${stage}>
+        ${phase === 'count' && html`<div class="countdown" key=${count}>${count || 'Bắt đầu!'}</div>`}
+        ${phase === 'play' && html`<div class="g-stage" key=${round}><${G} items=${items} set=${set} paused=${paused} onDone=${done} stage=${stage.current} /></div>`}
+        ${phase === 'result' && res && html`<${ResultScreen} res=${res} game=${game} profile=${profile} onAgain=${again} onExit=${onExit} onChangeDiff=${onChangeDiff} />`}
+      </div>
+      ${paused && phase === 'play' && html`
+        <div class="pause-layer">
+          <div class="pause-card">
+            <div class="pause-ico">⏸</div>
+            <h2>Tạm dừng</h2>
+            <button class="g-btn primary big" onClick=${() => setPaused(false)}>▶ Chơi tiếp</button>
+            <button class="g-btn" onClick=${again}>🔁 Chơi lại từ đầu</button>
+            <button class="g-btn ghost" onClick=${onExit}>Về sảnh</button>
+          </div>
+        </div>`}
+    </div>`;
 }
 
-function ResultCard({ res, stars, onAgain, onExit, profile }) {
-  const pct = res.total ? Math.round((res.correct / res.total) * 100) : 0;
-  const face = pct >= 90 ? '🏆' : pct >= 70 ? '🌟' : pct >= 50 ? '👍' : '💪';
-  const msg = pct >= 90 ? 'Xuất sắc!' : pct >= 70 ? 'Giỏi lắm!' : pct >= 50 ? 'Khá tốt, cố thêm chút nữa!' : 'Không sao, chơi lại để nhớ bài hơn nhé!';
+function XpBar({ from, to }) {
+  // chạy thanh XP từ giá trị cũ tới mới; nếu lên cấp thì chạy hết thanh rồi sang cấp mới
+  const [lv, setLv] = useState(from.level);
+  const [w, setW] = useState(from.level.into / from.level.need);
+  useEffect(() => {
+    const t1 = setTimeout(() => {
+      if (to.level.lv > from.level.lv) {
+        setW(1);
+        setTimeout(() => { setLv(to.level); setW(0); setTimeout(() => setW(to.level.into / to.level.need), 60); sfx('level'); confetti(140); }, 900);
+      } else setW(to.level.into / to.level.need);
+    }, 700);
+    return () => clearTimeout(t1);
+  }, []);
   return html`
-    <div class="card g-result">
-      <div class="g-face">${face}</div>
-      <h2>${msg}</h2>
-      ${res.note && html`<p class="g-note">${res.note}</p>`}
-      <div class="g-stats">
-        <div><b>${res.score}</b><span>điểm</span></div>
+    <div class="xp">
+      <div class="xp-lv">Cấp <b>${lv.lv}</b></div>
+      <div class="xp-bar"><i style=${`width:${Math.round(w * 100)}%`}></i></div>
+      <div class="xp-num">${lv.lv === to.level.lv ? `${to.level.into}/${to.level.need}` : ''} XP</div>
+    </div>
+    ${to.level.lv > from.level.lv && html`<div class="levelup">⬆ LÊN CẤP ${to.level.lv}! <span>${titleOf(to.level.lv)}</span></div>`}`;
+}
+
+function ResultScreen({ res, game, profile, onAgain, onExit, onChangeDiff }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const ts = [1, 2, 3].map((i) => setTimeout(() => { if (i <= res.stars) { setShown(i); sfx('star', i - 1); } }, 350 + i * 380));
+    return () => ts.forEach(clearTimeout);
+  }, []);
+  const msg = res.stars === 3 ? 'Xuất sắc!' : res.stars === 2 ? 'Giỏi lắm!' : res.stars === 1 ? 'Khá tốt!' : 'Cố lên nào!';
+  return html`
+    <div class="result">
+      <div class="r-stars">${[1, 2, 3].map((i) => html`<span class=${'r-star s' + i + (i <= shown ? ' on' : '')}>★</span>`)}</div>
+      <h2 class="r-title">${msg}</h2>
+      ${res.note && html`<p class="r-note">${res.note}</p>`}
+      <div class="r-score"><b>${res.score.toLocaleString('vi-VN')}</b> điểm ${res.record && html`<span class="r-record">🏆 Kỷ lục mới!</span>`}</div>
+      <div class="r-stats">
         <div><b>${res.correct}/${res.total}</b><span>câu đúng</span></div>
+        <div><b>${res.maxCombo || 0}</b><span>chuỗi dài nhất</span></div>
         <div><b>${Math.round(res.seconds)}s</b><span>thời gian</span></div>
       </div>
-      ${profile.role === 'student' && (stars == null ? html`<p class="small muted">Đang lưu kết quả…</p>`
-        : stars > 0 ? html`<div class="g-star">+${stars} ⭐ Em được thưởng sao!</div>`
-        : html`<p class="small muted">Đúng từ 80% (ít nhất 8 câu) để được ⭐ – mỗi ngày có giới hạn số sao từ trò chơi.</p>`)}
+      <div class="r-xp">
+        <div class="r-xp-gain">+${res.xp} XP${res.challenge ? html` <span class="r-ch">🎯 Thử thách hôm nay +50</span>` : ''}</div>
+        <${XpBar} from=${res.before} to=${res.after} />
+      </div>
+      ${res.newBadges.length > 0 && html`
+        <div class="r-badges">${res.newBadges.map((b) => html`<div class="r-badge"><span>${b.icon}</span><div><b>Huy hiệu mới: ${b.name}</b><small>${b.desc}</small></div></div>`)}</div>`}
+      ${profile.role === 'student' && (res.reward == null ? html`<p class="small muted">Đang lưu…</p>`
+        : res.reward > 0 ? html`<div class="g-star">+${res.reward} ⭐ sao thưởng!</div>`
+        : html`<p class="r-hint">Đúng từ 80% (ít nhất 8 câu) để nhận ⭐ – mỗi ngày có giới hạn.</p>`)}
       ${res.wrong.length > 0 && html`
-        <div class="g-review">
-          <div class="card-title">📘 Ôn lại câu chưa đúng</div>
-          ${res.wrong.slice(0, 10).map((w) => html`<div class="g-review-row"><span>${plainMath(w.q)}</span><b>${plainMath(w.a)}</b></div>`)}
-        </div>`}
-      <div class="row center-row">
-        <button class="btn" onClick=${onExit}>Chọn trò khác</button>
-        <button class="btn primary" onClick=${onAgain}>🔁 Chơi lại</button>
+        <details class="r-review">
+          <summary>📘 Ôn lại ${res.wrong.length} câu chưa đúng</summary>
+          ${res.wrong.slice(0, 12).map((w) => html`<div class="g-review-row"><span>${plainMath(w.q)}</span><b>${plainMath(w.a)}</b></div>`)}
+        </details>`}
+      <div class="r-actions">
+        <button class="g-btn primary big" onClick=${onAgain}>🔁 Chơi lại</button>
+        <button class="g-btn" onClick=${onChangeDiff}>Đổi độ khó</button>
+        <button class="g-btn ghost" onClick=${onExit}>Về sảnh</button>
       </div>
     </div>`;
 }
 
 // ---------------------------------------------------------------------
-//  GÓC TRÒ CHƠI (trang chính)
+//  Bảng chuẩn bị: luật chơi + chọn độ khó
+// ---------------------------------------------------------------------
+function PreGame({ game, pack, best, bestStars, onStart, onClose }) {
+  const [diff, setDiff] = useState(localStorage.getItem('game-diff-' + game.id) || 'vua');
+  const start = () => { localStorage.setItem('game-diff-' + game.id, diff); onStart(diff); };
+  return html`
+    <div class="sheet-layer" onClick=${(e) => e.target === e.currentTarget && onClose()}>
+      <div class=${'sheet theme-' + game.theme}>
+        <div class="sheet-art"><span>${game.icon}</span></div>
+        <h2>${game.name}</h2>
+        <p class="sheet-pack">${pack.label}</p>
+        <ul class="sheet-rules">${game.rules.map((r) => html`<li>${r}</li>`)}</ul>
+        <div class="diff-pick" role="radiogroup" aria-label="Độ khó">
+          ${Object.entries(DIFFS).map(([k, d]) => html`<button role="radio" aria-checked=${diff === k} class=${'diff ' + k + (diff === k ? ' on' : '')} onClick=${() => { sfx('tap'); setDiff(k); }}>
+            <b>${d.label}</b><small>điểm x${d.mult}</small></button>`)}
+        </div>
+        ${best > 0 && html`<p class="sheet-best">Kỷ lục của em: <b>${best.toLocaleString('vi-VN')}</b> · ${'★'.repeat(bestStars)}${'☆'.repeat(3 - bestStars)}</p>`}
+        <button class="g-btn primary big full" onClick=${start}>▶ Bắt đầu</button>
+        <button class="g-btn ghost full" onClick=${onClose}>Để sau</button>
+      </div>
+    </div>`;
+}
+
+// ---------------------------------------------------------------------
+//  SẢNH GÓC TRÒ CHƠI
 // ---------------------------------------------------------------------
 const SOURCES = [
   { id: 'toan', label: '🧮 Toán 6' },
-  { id: 'anh', label: '🌍 Từ vựng Tiếng Anh' },
+  { id: 'anh', label: '🌍 Tiếng Anh' },
   { id: 'on', label: '📚 Ôn bài đã làm' },
   { id: 'ai', label: '✨ AI theo bài học' },
 ];
+
+async function allRows(build) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await q(build().range(from, from + 999));
+    out.push(...rows);
+    if (rows.length < 1000) return out;
+  }
+}
 
 export function GameHub({ profile }) {
   const isStudent = profile.role === 'student';
@@ -435,13 +605,15 @@ export function GameHub({ profile }) {
   const [aiPick, setAiPick] = useState({ subject: 'Khoa học tự nhiên', lesson: '' });
   const [aiPack, setAiPack] = useState(null);
   const [aiBusy, setAiBusy] = useState(false);
-  const [playing, setPlaying] = useState(null); // { game, pack }
+  const [pre, setPre] = useState(null); // game đang xem luật
+  const [playing, setPlaying] = useState(null); // { game, pack, diff }
+  const [local, setLocal] = useState([]); // lượt chơi thử của người giao bài (không lưu)
 
   const [data, err, reload] = useLoad(async () => {
     const sid = isStudent ? profile.id : null;
     const [status, sessions, done] = await Promise.all([
       isStudent ? rpc('game_status') : Promise.resolve(null),
-      isStudent ? q(sb.from('game_sessions').select('*').eq('student_id', sid).order('created_at', { ascending: false }).limit(8)) : Promise.resolve([]),
+      isStudent ? allRows(() => sb.from('game_sessions').select('game, pack, score, correct, total, seconds, stars, created_at').eq('student_id', sid).order('created_at')) : Promise.resolve([]),
       isStudent ? q(sb.from('submissions').select('assignment_id, assignments(id, title, subject)').eq('student_id', sid).eq('status', 'returned').order('returned_at', { ascending: false }).limit(30))
         : q(sb.from('assignments').select('id, title, subject').eq('teacher_id', profile.id).order('created_at', { ascending: false }).limit(30)),
     ]);
@@ -456,23 +628,31 @@ export function GameHub({ profile }) {
     return reviewItems(qs);
   }, [source, reviewId, !!data]);
 
+  // học sinh: lượt vừa chơi giữ tạm ở 'local' cho tới khi tải lại từ máy chủ; người giao bài: chỉ giữ tạm
+  useEffect(() => { if (isStudent) setLocal([]); }, [data]);
+  const sessions = useMemo(() => (data ? [...data.sessions, ...local] : []), [data, local]);
+  const prog = useMemo(() => progressOf(sessions), [sessions]);
+  const challenge = useMemo(() => dailyChallenge(), []);
+
   if (err) return html`<${ErrorBox} msg=${err} />`;
   if (!data) return html`<${Loading} />`;
 
   // Bộ câu hỏi đang chọn
+  const mathPack = (ids) => {
+    const names = MATH_TOPICS.filter((t) => ids.includes(t.id)).map((t) => t.name);
+    return { label: 'Toán · ' + (names.length > 2 ? names.length + ' chủ đề' : names.join(', ')), regen: () => mathItems(ids, 40) };
+  };
+  const enPack = (ids) => {
+    const names = EN_UNITS.filter((u) => ids.includes(u.id)).map((u) => u.name.split('.')[0]);
+    return { label: 'Tiếng Anh · ' + names.join(', '), items: englishItems(ids) };
+  };
   let pack = null;
-  if (source === 'toan' && topics.length) {
-    const names = MATH_TOPICS.filter((t) => topics.includes(t.id)).map((t) => t.name);
-    pack = { label: 'Toán · ' + (names.length > 2 ? names.length + ' chủ đề' : names.join(', ')), regen: () => mathItems(topics, 40) };
-  } else if (source === 'anh' && units.length) {
-    const names = EN_UNITS.filter((u) => units.includes(u.id)).map((u) => u.name.split('.')[0]);
-    pack = { label: 'Tiếng Anh · ' + names.join(', '), items: englishItems(units) };
-  } else if (source === 'on' && review && review.length) {
+  if (source === 'toan' && topics.length) pack = mathPack(topics);
+  else if (source === 'anh' && units.length) pack = enPack(units);
+  else if (source === 'on' && review && review.length) {
     const a = data.assignments.find((x) => x.id === reviewId);
     pack = { label: 'Ôn bài · ' + (a ? a.title : 'tất cả bài đã làm'), items: review };
-  } else if (source === 'ai' && aiPack) {
-    pack = aiPack;
-  }
+  } else if (source === 'ai' && aiPack) pack = aiPack;
   const sample = pack ? (pack.regen ? pack.regen() : pack.items) : [];
   const okFor = (g) => sample.length >= g.min && (!g.needWord || sample.filter(canScramble).length >= 4);
 
@@ -482,13 +662,22 @@ export function GameHub({ profile }) {
     try {
       const lesson = aiPick.lesson || aiPick.chapter;
       const r = await ai({ action: 'game_quiz', subject: aiPick.subject, lesson });
-      setAiPack({ label: `AI · ${aiPick.subject} · ${lesson}`.slice(0, 110), items: r.items });
+      setAiPack({ label: `AI · ${aiPick.subject} · ${lesson}`.slice(0, 100), items: r.items });
       toast(`AI đã soạn ${r.items.length} câu hỏi. Chọn trò chơi bên dưới nhé!`);
     } catch (e) { toast(e.message, 'error'); }
     setAiBusy(false);
   }
+  function playChallenge() {
+    const g = gameById(challenge.game);
+    const p = challenge.source === 'toan' ? mathPack(challenge.ids) : enPack(challenge.ids);
+    if (challenge.source === 'toan') { setSource('toan'); setTopics(challenge.ids); } else { setSource('anh'); setUnits(challenge.ids); }
+    setPre({ game: g, pack: p });
+  }
+  const onSaved = (s) => setLocal((l) => [...l, s]);
 
-  if (playing) return html`<${GamePlay} game=${playing.game} pack=${playing.pack} profile=${profile} onExit=${() => { setPlaying(null); reload(); }} />`;
+  if (playing) return html`<${GameScreen} key=${playing.key} game=${playing.game} pack=${playing.pack} diff=${playing.diff} profile=${profile} sessions=${sessions}
+    onSaved=${onSaved} onExit=${() => { setPlaying(null); reload(); }}
+    onChangeDiff=${() => { setPre({ game: playing.game, pack: playing.pack }); setPlaying(null); }} />`;
 
   const st = data.status;
   if (st && st.locked) return html`
@@ -500,64 +689,99 @@ export function GameHub({ profile }) {
     </div>`;
 
   const toggle = (arr, set, id) => set(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
+  const lv = prog.level;
+  const chGame = gameById(challenge.game);
+  const recent = sessions.slice(-6).reverse();
 
   return html`
-    <div class="page-head">
-      <div>
-        <h1>Góc trò chơi 🎮</h1>
-        <p class="page-sub">Vừa chơi vừa ôn bài. ${st ? html`Hôm nay: <b>${st.stars_today}/${st.cap} ⭐</b> từ trò chơi.` : 'Bạn đang chơi thử (không tính sao).'}</p>
+    <div class="lobby">
+      <div class="player-card">
+        <div class="pc-avatar"><span>${(profile.full_name || '?').trim().split(/\s+/).pop()[0]}</span><b class="pc-lv">${lv.lv}</b></div>
+        <div class="pc-main">
+          <div class="pc-name">${profile.full_name}<span class="pc-title">${titleOf(lv.lv)}</span></div>
+          <div class="pc-xp"><div class="xp-bar"><i style=${`width:${Math.round((lv.into / lv.need) * 100)}%`}></i></div><span>${lv.into}/${lv.need} XP tới cấp ${lv.lv + 1}</span></div>
+        </div>
+        <div class="pc-stats">
+          <div title="Chuỗi ngày chơi liên tiếp"><b>🔥 ${prog.streak}</b><span>ngày liên tiếp</span></div>
+          <div><b>🏅 ${prog.badges.length}/${BADGES.length}</b><span>huy hiệu</span></div>
+          ${st ? html`<div><b>⭐ ${st.stars_today}/${st.cap}</b><span>sao hôm nay</span></div>` : html`<div><b>🧪</b><span>chơi thử</span></div>`}
+        </div>
       </div>
-    </div>
 
-    <div class="card">
-      <div class="card-title">① Chọn nội dung ôn</div>
-      <div class="chips">${SOURCES.map((s) => html`<button class=${'chip ' + (source === s.id ? 'on' : '')} onClick=${() => setSource(s.id)}>${s.label}</button>`)}</div>
-      ${source === 'toan' && html`
-        <div class="chips sub">${MATH_TOPICS.map((t) => html`<button class=${'chip ' + (topics.includes(t.id) ? 'on' : '')} onClick=${() => toggle(topics, setTopics, t.id)}>${t.icon} ${t.name}</button>`)}</div>
-        <p class="small muted">Câu hỏi tự sinh mới mỗi lượt chơi. Chọn được nhiều chủ đề.</p>`}
-      ${source === 'anh' && html`
-        <div class="chips sub">${EN_UNITS.map((u) => html`<button class=${'chip ' + (units.includes(u.id) ? 'on' : '')} onClick=${() => toggle(units, setUnits, u.id)}>${u.name}</button>`)}</div>
-        <p class="small muted">Từ vựng sách Tiếng Anh 6 Global Success. Chọn nhiều Unit để ôn tổng hợp.</p>`}
-      ${source === 'on' && html`
-        ${data.assignments.length === 0 ? html`<p class="muted">Chưa có bài nào được trả. Làm bài anh giao xong là có câu hỏi để ôn ở đây.</p>` : html`
-          <label>Bài muốn ôn
-            <select value=${reviewId} onChange=${(e) => setReviewId(e.target.value)}>
-              <option value="">Tất cả bài đã làm</option>
-              ${data.assignments.map((a) => html`<option value=${a.id}>${a.subject} · ${a.title}</option>`)}
-            </select>
-          </label>
-          ${review && review.length === 0 && html`<p class="small muted">Bài này không có câu trắc nghiệm / điền đáp án để chơi.</p>`}
-          ${review && review.length > 0 && html`<p class="small muted">${review.length} câu hỏi từ bài đã làm.</p>`}`}`}
-      ${source === 'ai' && html`
-        <div class="ai-game">
-          <${LessonPicker} subject=${aiPick.subject} onPick=${(p) => { setAiPick(p); setAiPack(null); }} />
-          <button class="btn primary" disabled=${aiBusy} onClick=${makeAi}><${Icon} name="sparkles" /> ${aiBusy ? 'AI đang soạn câu hỏi…' : 'AI tạo câu hỏi'}</button>
-          ${aiPack && html`<p class="small ok-text">✔ ${aiPack.items.length} câu hỏi: ${aiPack.label}</p>`}
-          <p class="small muted">AI soạn câu hỏi theo đúng bài trong SGK lớp 6 (tối đa 15 lần mỗi ngày).</p>
-        </div>`}
-    </div>
-
-    <div class="card">
-      <div class="card-title">② Chọn trò chơi</div>
-      ${!pack && html`<p class="muted small">Chọn nội dung ở trên trước nhé.</p>`}
-      <div class="game-grid">
-        ${GAMES.map((g) => html`
-          <button class=${'game-card ' + (pack && okFor(g) ? '' : 'off')} disabled=${!pack || !okFor(g)} onClick=${() => setPlaying({ game: g, pack })}>
-            <span class="game-ico">${g.icon}</span>
-            <b>${g.name}</b>
-            <span class="small">${g.needWord && pack && !okFor(g) ? 'Chỉ chơi với từ vựng Tiếng Anh' : g.desc}</span>
-          </button>`)}
+      <div class=${'challenge-card ' + (prog.challengeToday ? 'done' : '')}>
+        <div class="ch-ico">🎯</div>
+        <div class="ch-main">
+          <small>THỬ THÁCH HÔM NAY · +50 XP</small>
+          <b>${chGame.icon} ${chGame.name} – ${challenge.label}</b>
+          <span>Đúng từ 80% trở lên ở mức bất kỳ.</span>
+        </div>
+        ${prog.challengeToday ? html`<span class="ch-done">✔ Đã xong</span>` : html`<button class="g-btn primary" onClick=${playChallenge}>Chơi ngay</button>`}
       </div>
-    </div>
 
-    ${isStudent && data.sessions.length > 0 && html`
       <div class="card">
-        <div class="card-title">🕹️ Em vừa chơi</div>
-        <ul class="star-log">
-          ${data.sessions.map((s) => html`<li><span class="grow"><b>${s.game}</b> · ${s.pack}<br /><span class="small muted">${relTime(s.created_at)} · ${s.correct}/${s.total} câu đúng · ${s.score} điểm</span></span>
-            ${s.stars > 0 && html`<span class="star-amt plus">+${s.stars}</span>`}</li>`)}
-        </ul>
-      </div>`}`;
+        <div class="card-title">① Chọn nội dung ôn</div>
+        <div class="seg src-seg">${SOURCES.map((s) => html`<button class=${source === s.id ? 'on' : ''} onClick=${() => setSource(s.id)}>${s.label}</button>`)}</div>
+        ${source === 'toan' && html`
+          <div class="chips sub">${MATH_TOPICS.map((t) => html`<button class=${'chip ' + (topics.includes(t.id) ? 'on' : '')} onClick=${() => toggle(topics, setTopics, t.id)}>${t.icon} ${t.name}</button>`)}</div>
+          <p class="small muted">Câu hỏi tự sinh mới mỗi lượt. Chọn được nhiều chủ đề.</p>`}
+        ${source === 'anh' && html`
+          <div class="chips sub">${EN_UNITS.map((u) => html`<button class=${'chip ' + (units.includes(u.id) ? 'on' : '')} onClick=${() => toggle(units, setUnits, u.id)}>${u.name}</button>`)}</div>
+          <p class="small muted">Từ vựng Tiếng Anh 6 (Global Success). Chọn nhiều Unit để ôn tổng hợp.</p>`}
+        ${source === 'on' && html`
+          ${data.assignments.length === 0 ? html`<p class="muted">Chưa có bài nào được trả. Làm bài anh giao xong là có câu hỏi để ôn ở đây.</p>` : html`
+            <label>Bài muốn ôn
+              <select value=${reviewId} onChange=${(e) => setReviewId(e.target.value)}>
+                <option value="">Tất cả bài đã làm</option>
+                ${data.assignments.map((a) => html`<option value=${a.id}>${a.subject} · ${a.title}</option>`)}
+              </select>
+            </label>
+            ${review && review.length === 0 && html`<p class="small muted">Bài này không có câu trắc nghiệm / điền đáp án để chơi.</p>`}
+            ${review && review.length > 0 && html`<p class="small muted">${review.length} câu hỏi từ bài đã làm.</p>`}`}`}
+        ${source === 'ai' && html`
+          <div class="ai-game">
+            <${LessonPicker} subject=${aiPick.subject} onPick=${(p) => { setAiPick(p); setAiPack(null); }} />
+            <button class="btn primary" disabled=${aiBusy} onClick=${makeAi}><${Icon} name="sparkles" /> ${aiBusy ? 'AI đang soạn câu hỏi…' : 'AI tạo câu hỏi'}</button>
+            ${aiPack && html`<p class="small ok-text">✔ ${aiPack.items.length} câu hỏi: ${aiPack.label}</p>`}
+            <p class="small muted">AI soạn câu hỏi theo đúng bài trong SGK lớp 6 (tối đa 15 lần mỗi ngày).</p>
+          </div>`}
+      </div>
+
+      <div class="section-title">② Chọn trò chơi</div>
+      ${!pack && html`<p class="muted small">Chọn nội dung ở trên trước nhé.</p>`}
+      <div class="game-grid2">
+        ${GAMES.map((g) => { const can = pack && okFor(g), best = prog.best[g.id] || 0, stars = prog.bestStars[g.id] || 0; return html`
+          <button class=${'game-tile theme-' + g.theme + (can ? '' : ' off')} disabled=${!can} onClick=${() => { sfx('tap'); setPre({ game: g, pack }); }}>
+            ${!best && html`<span class="gt-new">MỚI</span>`}
+            <span class="gt-art">${g.icon}</span>
+            <b class="gt-name">${g.name}</b>
+            <span class="gt-desc">${g.needWord && pack && !can ? 'Chỉ chơi với từ vựng Tiếng Anh' : g.desc}</span>
+            <span class="gt-best">${best ? html`<span class="gt-stars">${'★'.repeat(stars)}<i>${'★'.repeat(3 - stars)}</i></span> Kỷ lục ${best.toLocaleString('vi-VN')}` : 'Chưa chơi'}</span>
+          </button>`; })}
+      </div>
+
+      <div class="section-title">🏅 Huy hiệu</div>
+      <div class="badge-grid">
+        ${BADGES.map((b) => { const on = prog.badges.includes(b.id), pr = b.prog && b.prog(prog); return html`
+          <div class=${'badge ' + (on ? 'on' : '')} title=${b.desc}>
+            <span class="bd-ico">${b.icon}</span>
+            <b>${b.name}</b>
+            <small>${on ? b.desc : pr ? `${Math.min(pr[0], pr[1])}/${pr[1]}` : b.desc}</small>
+            ${!on && pr && html`<div class="bd-bar"><i style=${`width:${Math.min(100, (pr[0] / pr[1]) * 100)}%`}></i></div>`}
+          </div>`; })}
+      </div>
+
+      ${recent.length > 0 && html`
+        <div class="card">
+          <div class="card-title">🕹️ Lượt chơi gần đây</div>
+          <ul class="star-log">
+            ${recent.map((s) => html`<li><span class="grow"><b>${s.game}</b> · ${s.pack}<br /><span class="small muted">${relTime(s.created_at)} · ${s.correct}/${s.total} câu đúng · ${s.score.toLocaleString('vi-VN')} điểm</span></span>
+              <span class="gt-stars">${'★'.repeat(roundStars(s.correct, s.total))}<i>${'★'.repeat(3 - roundStars(s.correct, s.total))}</i></span></li>`)}
+          </ul>
+        </div>`}
+
+      ${pre && html`<${PreGame} game=${pre.game} pack=${pre.pack} best=${prog.best[pre.game.id] || 0} bestStars=${prog.bestStars[pre.game.id] || 0}
+        onClose=${() => setPre(null)} onStart=${(diff) => { setPlaying({ game: pre.game, pack: pre.pack, diff, key: Date.now() }); setPre(null); }} />`}
+    </div>`;
 }
 
 // ---------------------------------------------------------------------

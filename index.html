@@ -30,7 +30,7 @@
     // file nào chưa đổi thì trình duyệt dùng lại bản đã lưu; vừa cập nhật app thì tự tải bản mới.
     (function () {
       var FILES = ['main', 'config', 'db', 'lib', 'ui', 'auth', 'teacher', 'student', 'mathgen', 'image',
-        'curriculum', 'classwork', 'admin', 'rewards', 'games', 'gamedata', 'backup', 'report'];
+        'curriculum', 'classwork', 'admin', 'rewards', 'games', 'gamedata', 'gamefx', 'backup', 'report'];
       function hash(s) { var h = 7; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
       function tag(url) {
         return fetch(url, { method: 'HEAD', cache: 'no-cache' })
