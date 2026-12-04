@@ -3,6 +3,7 @@ import { html, useState } from './lib.js';
 import { rpc } from './db.js';
 import { useLoad, Loading, ErrorBox, fmtDate, fmtNum, Icon, Modal, confirmDialog, toast, Avatar, relTime } from './ui.js';
 import { ResetPasswordModal } from './teacher.js';
+import { listPhotos, removePhotos } from './backup.js';
 
 const ROLE = {
   admin: { label: 'Quản trị viên', cls: 'tag violet' },
@@ -44,7 +45,11 @@ export function AdminPage({ profile }) {
   const remove = async (u) => {
     const ok = await confirmDialog({ title: 'Xoá tài khoản?', danger: true, confirmText: 'Xoá vĩnh viễn',
       message: `Tài khoản "${u.full_name}" (${u.login}) sẽ bị xoá vĩnh viễn.\nToàn bộ bài tập, bài làm và điểm của tài khoản này cũng bị xoá và KHÔNG khôi phục được.` });
-    if (ok) act(() => rpc('admin_delete_user', { p_user: u.id }), `Đã xoá ${u.full_name}.`);
+    if (ok) act(async () => {
+      // xoá ảnh của tài khoản trước (sau khi xoá tài khoản thì không còn ai có quyền thấy thư mục này)
+      try { await removePhotos((await listPhotos([u.id])).map((f) => f.path)); } catch { /* không chặn việc xoá tài khoản */ }
+      await rpc('admin_delete_user', { p_user: u.id });
+    }, `Đã xoá ${u.full_name}.`);
   };
 
   const STATS = [

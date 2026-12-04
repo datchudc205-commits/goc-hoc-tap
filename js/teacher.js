@@ -8,6 +8,7 @@ import {
 import { generateMath, OPS } from './mathgen.js';
 import { BOOK } from './curriculum.js';
 import { AssignTaskModal } from './rewards.js';
+import { removePhotos, backupIsOld } from './backup.js';
 
 export const keyOf = (row) => (Array.isArray(row.question_keys) ? row.question_keys[0] : row.question_keys) || { accepted: [], explanation: '' };
 
@@ -81,6 +82,9 @@ export function TeacherHome({ profile }) {
     ...data.tasksDone.map((t) => ({
       key: 't' + t.id, icon: 'flag', tone: 'violet', href: '#/thuong-phat',
       title: `Đã làm thử thách: ${t.title}`, meta: `${names[t.student_id] || ''} báo xong ${relTime(t.done_at)}`, cta: 'Xác nhận' })),
+    ...(data.students.length && backupIsOld() ? [{
+      key: 'backup', icon: 'file', tone: 'warn', href: '#/sao-luu',
+      title: 'Đến lúc tải bản sao lưu dữ liệu', meta: 'Nên tải mỗi tháng để không mất bài và điểm của em', cta: 'Sao lưu' }] : []),
   ];
 
   // Tóm tắt từng học sinh
@@ -367,7 +371,11 @@ export function AssignmentEditor({ profile, id, copyFrom }) {
       message: `"${form.title}" sẽ bị xoá vĩnh viễn.\nBài làm và điểm của em (nếu có) cũng bị xoá.` });
     if (!ok) return;
     try {
+      // lấy danh sách ảnh bài làm trước khi xoá, xoá bài xong thì xoá ảnh (không chặn nếu xoá ảnh lỗi)
+      const subs = await q(sb.from('submissions').select('id').eq('assignment_id', id));
+      const photos = subs.length ? (await q(sb.from('answers').select('image_paths').in('submission_id', subs.map((s) => s.id)))).flatMap((a) => a.image_paths || []) : [];
       await q(sb.from('assignments').delete().eq('id', id));
+      if (photos.length) removePhotos(photos).catch(() => {});
       toast('Đã xoá bài tập.');
       go('/');
     } catch (e) { setSaveErr(e.message); }

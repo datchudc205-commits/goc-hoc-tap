@@ -1,0 +1,31 @@
+# Giữ cho project Supabase miễn phí không bị tạm dừng (Supabase tạm dừng project ~1 tuần không có ai dùng).
+# Cứ 2 ngày gọi máy chủ một lần bằng khoá công khai (anon key, vốn đã nằm trong js/config.js).
+# Nếu máy chủ không trả lời, lượt chạy báo lỗi và GitHub gửi email cho chủ repo.
+name: Giữ máy chủ hoạt động
+
+on:
+  schedule:
+    - cron: '17 1 */2 * *'   # 08:17 giờ Việt Nam, 2 ngày một lần
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gọi Supabase
+        run: |
+          URL=$(sed -n "s/.*SUPABASE_URL = '\([^']*\)'.*/\1/p" js/config.js)
+          KEY=$(sed -n "s/.*SUPABASE_ANON_KEY = '\([^']*\)'.*/\1/p" js/config.js)
+          for i in 1 2 3; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/rest/v1/rpc/check_invite_code" \
+              -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"p_code":"KTRA00"}')
+            echo "Lần $i: HTTP $CODE"
+            if [ "$CODE" = "200" ]; then exit 0; fi
+            sleep 30
+          done
+          echo "::error::Máy chủ Supabase không trả lời. Có thể project đã bị tạm dừng: vào supabase.com/dashboard → goc-hoc-tap → Restore project."
+          exit 1

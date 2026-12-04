@@ -971,3 +971,9 @@ a.hero-stars b { color: #fde047; }
 .cw-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .2rem 1rem; margin-bottom: 1rem; }
 .cw-form .lesson-picker { display: contents; }
 .cw-form > label:last-child { grid-column: 1 / -1; }
+
+/* Sao lưu & dữ liệu */
+.usage { display: flex; flex-direction: column; gap: .3rem; }
+.usage-bar { height: 10px; background: var(--line-2); border-radius: 99px; overflow: hidden; }
+.usage-bar i { display: block; height: 100%; min-width: 3px; background: linear-gradient(90deg, var(--primary), var(--violet)); }
+.tips { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .45rem; font-size: .92rem; color: var(--text-2); }

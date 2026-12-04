@@ -9,6 +9,7 @@ import { ClassworkList, ClassworkNew, ClassworkDetail } from './classwork.js';
 import { AdminPage } from './admin.js';
 import { TeacherRewards, StudentStars } from './rewards.js';
 import { GameHub, TeacherGames } from './games.js';
+import { BackupPage } from './backup.js';
 
 function SetupNeeded() {
   return html`
@@ -48,6 +49,7 @@ function navFor(profile, c = {}) {
       { href: '/thuong-phat', label: 'Thưởng & thử thách', short: 'Thưởng', icon: 'star', badge: c.rewards, badgeTone: 'warn' },
       { href: '/tro-choi', label: 'Góc trò chơi', short: 'Trò chơi', icon: 'game' },
       { href: '/hoc-sinh', label: 'Học sinh', short: 'Học sinh', icon: 'users' },
+      { href: '/sao-luu', label: 'Sao lưu & dữ liệu', short: 'Sao lưu', icon: 'file' },
       ...(profile.is_admin ? [{ href: '/admin', label: 'Quản trị hệ thống', short: 'Quản trị', icon: 'shield' }] : []),
     ] },
   ];
@@ -162,6 +164,7 @@ function TeacherRoutes({ path, profile }) {
   if (path === '/hoc-sinh') return html`<${StudentsPage} profile=${profile} />`;
   if (path === '/thuong-phat') return html`<${TeacherRewards} profile=${profile} />`;
   if (path === '/tro-choi') return html`<${TeacherGames} profile=${profile} />`;
+  if (path === '/sao-luu') return html`<${BackupPage} profile=${profile} />`;
   if (path === '/tro-choi/choi-thu') return html`<${GameHub} profile=${profile} />`;
   if (path === '/tren-lop') return html`<${ClassworkList} profile=${profile} />`;
   if (path === '/tren-lop/moi') return html`<${ClassworkNew} profile=${profile} />`;

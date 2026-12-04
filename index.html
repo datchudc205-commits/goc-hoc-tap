@@ -20,26 +20,37 @@
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     })();
   </script>
-  <!-- Luôn tải CSS mới nhất (tránh trình duyệt giữ bản cũ sau khi cập nhật) -->
-  <script>document.write('<link rel="stylesheet" href="css/style.css?v=' + Date.now() + '">');</script>
+  <style>html[data-theme="dark"] body { background: #0a0f1c; color: #e6eaf2; } body { margin: 0; font-family: system-ui, sans-serif; }</style>
   <noscript><link rel="stylesheet" href="css/style.css"></noscript>
 </head>
 <body>
   <div id="app"><div class="center muted" style="padding:3rem">Đang tải…</div></div>
   <script>
-    // Luôn tải các file JS cùng một phiên bản mới nhất (tránh trộn file cũ/mới sau khi cập nhật app)
+    // Tải code theo PHIÊN BẢN của từng file: hỏi máy chủ nhãn ETag (rất nhẹ, không tải nội dung),
+    // file nào chưa đổi thì trình duyệt dùng lại bản đã lưu; vừa cập nhật app thì tự tải bản mới.
     (function () {
-      var v = Date.now(), imports = {};
-      ['main', 'config', 'db', 'lib', 'ui', 'auth', 'teacher', 'student', 'mathgen', 'image',
-       'curriculum', 'classwork', 'admin', 'rewards', 'games', 'gamedata'].forEach(function (f) {
-        imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v;
+      var FILES = ['main', 'config', 'db', 'lib', 'ui', 'auth', 'teacher', 'student', 'mathgen', 'image',
+        'curriculum', 'classwork', 'admin', 'rewards', 'games', 'gamedata', 'backup'];
+      function hash(s) { var h = 7; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+      function tag(url) {
+        return fetch(url, { method: 'HEAD', cache: 'no-cache' })
+          .then(function (r) { var t = r.ok && (r.headers.get('etag') || r.headers.get('last-modified')); return t ? hash(t) : String(Date.now()); })
+          .catch(function () { return String(Date.now()); });
+      }
+      Promise.all([tag('css/style.css')].concat(FILES.map(function (f) { return tag('js/' + f + '.js'); }))).then(function (v) {
+        var link = document.createElement('link');
+        link.rel = 'stylesheet'; link.href = 'css/style.css?v=' + v[0];
+        document.head.appendChild(link);
+        var imports = {};
+        FILES.forEach(function (f, i) { imports['./js/' + f + '.js'] = './js/' + f + '.js?v=' + v[i + 1]; });
+        var map = document.createElement('script');
+        map.type = 'importmap'; map.textContent = JSON.stringify({ imports: imports });
+        document.head.appendChild(map);
+        var main = document.createElement('script');
+        main.type = 'module'; main.textContent = "import './js/main.js';";
+        document.body.appendChild(main);
       });
-      var s = document.createElement('script');
-      s.type = 'importmap';
-      s.textContent = JSON.stringify({ imports: imports });
-      document.currentScript.after(s);
     })();
   </script>
-  <script type="module">import './js/main.js';</script>
 </body>
 </html>

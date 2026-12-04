@@ -235,3 +235,41 @@ Kiểm thử: `python tests/test_v4.py supabase/schema.sql supabase/002_nang_cap
 - Chơi xong, app hiện lại các câu em làm sai để ôn.
 - Đúng từ 80% (ít nhất 8 câu) thì được **+1 ⭐**. Số sao tối đa mỗi ngày do anh chọn (mặc định 2).
 - Trang của anh: xem em đã chơi gì, đúng bao nhiêu và chọn số sao tối đa mỗi ngày. Có thể bật **"Làm xong bài mới được chơi"** để khoá trò chơi khi em còn bài chưa nộp. Có nút **Chơi thử**.
+
+## Nâng cấp 6 – An toàn dữ liệu và tốc độ
+
+**Cài đặt (đã làm sẵn trên project hiện tại):** Supabase → SQL Editor → dán `supabase/006_sao_luu.sql` → Run.
+
+### Sao lưu (menu "Sao lưu & dữ liệu")
+
+- Bấm **Tải bản sao lưu (.json)**. File chứa đầy đủ: học sinh, bài giao và đáp án, bài làm, điểm, nhận xét, bài trên lớp, sao, phần thưởng, thử thách, lượt chơi.
+- Nên tải **mỗi tháng** rồi cất vào Google Drive. Khi quá 30 ngày chưa tải, Bảng điều khiển sẽ nhắc.
+- Ảnh không nằm trong file này, ảnh vẫn ở Supabase. Nếu cần khôi phục từ file sao lưu, hãy nhờ người làm kỹ thuật (file là JSON, đọc được bằng mắt).
+- **Kiểm tra kho ảnh**: xem đã dùng bao nhiêu trên 1 GB miễn phí, và xoá ảnh thừa của các bài đã xoá.
+- Từ nay, khi xoá bài giao hoặc xoá tài khoản, ảnh liên quan cũng được xoá theo.
+
+### Máy chủ bị tạm dừng
+
+- Supabase miễn phí tạm dừng project khi khoảng 1 tuần không ai dùng.
+- Repo đã có lịch tự động **"Giữ máy chủ hoạt động"** (`.github/workflows/giu-may-chu.yml`): cứ 2 ngày gọi máy chủ một lần. Xem lịch này ở GitHub → repo → tab **Actions**.
+- Nếu lượt gọi lỗi, GitHub gửi email báo cho anh.
+- GitHub tự tắt lịch nếu repo **60 ngày** không có thay đổi nào. GitHub gửi email trước; khi đó vào tab Actions → bấm **Enable workflow**.
+- Nếu app báo lỗi kết nối: vào supabase.com/dashboard → project **goc-hoc-tap** → **Restore project**, đợi vài phút. Dữ liệu vẫn còn nguyên.
+
+### Quyền riêng tư khi dùng AI (Gemini)
+
+- Ảnh vở, đề bài và câu trả lời của em được gửi tới Gemini để chấm, gợi ý và soạn câu hỏi. App **không gửi tên hay email** của em, nhưng ảnh vở có thể có tên em viết trên đó.
+- Khoá Gemini hiện dùng **gói miễn phí**. Theo điều khoản của Google, dữ liệu gửi qua gói miễn phí có thể được dùng để cải thiện sản phẩm và có thể được người của Google xem.
+- Muốn dữ liệu **không** bị dùng như vậy, anh tự bật thanh toán cho khoá (em không làm thay được các bước có thanh toán):
+  1. Vào **aistudio.google.com** → **Get API key**, tìm project chứa khoá đang dùng.
+  2. Bấm **Set up billing**, gắn thẻ hoặc tài khoản thanh toán của Google Cloud.
+  3. Vào Google Cloud → **Billing → Budgets & alerts**, đặt ngân sách nhỏ (VD 50.000đ/tháng) để được báo nếu vượt.
+  4. Không cần đổi khoá trong Supabase: khoá cũ tự chuyển sang gói trả phí.
+- Lượng dùng của một gia đình rất nhỏ (vài chục lượt mỗi ngày), nên chi phí thường rất thấp. Anh xem giá hiện tại trên trang giá của Gemini API.
+- Thói quen tốt: dặn em **không viết họ tên đầy đủ** lên phần vở chụp gửi AI.
+
+### Tốc độ tải trang
+
+- Trước đây, mỗi lần mở app đều tải lại toàn bộ code.
+- Giờ trình duyệt chỉ hỏi máy chủ "file có đổi không" (rất nhẹ). File nào chưa đổi thì dùng lại bản đã lưu; vừa cập nhật app thì tự tải bản mới.
+- Thư viện Supabase được khoá ở phiên bản 2.120.0, để bản mới của thư viện không làm hỏng app bất ngờ. Khi muốn nâng cấp, sửa số phiên bản trong `js/db.js` rồi thử kỹ.
