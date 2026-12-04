@@ -977,3 +977,108 @@ a.hero-stars b { color: #fde047; }
 .usage-bar { height: 10px; background: var(--line-2); border-radius: 99px; overflow: hidden; }
 .usage-bar i { display: block; height: 100%; min-width: 3px; background: linear-gradient(90deg, var(--primary), var(--violet)); }
 .tips { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .45rem; font-size: .92rem; color: var(--text-2); }
+
+/* =====================================================================
+   v7 – Báo cáo học tập
+   ===================================================================== */
+.report-head { align-items: flex-start; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; margin-bottom: 1rem; flex-wrap: wrap; }
+.seg button { font: inherit; font-size: .88rem; font-weight: 600; border: 0; background: transparent; color: var(--muted); padding: .42rem .9rem; border-radius: 9px; cursor: pointer; }
+.seg button.on { background: var(--primary); color: #fff; }
+.rsec { margin-bottom: 1rem; }
+.rsec-head { display: flex; gap: .8rem; align-items: flex-start; margin-bottom: .9rem; }
+.rsec-head h2 { margin: 0; font-size: 1.12rem; }
+.rsec-head p { margin: .15rem 0 0; }
+.rsec-n { flex-shrink: 0; min-width: 30px; height: 30px; padding: 0 .3rem; border-radius: 9px; background: var(--primary-50); color: var(--primary); font-weight: 800; font-size: .85rem; display: inline-flex; align-items: center; justify-content: center; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; }
+@media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+.kpi { border: 1px solid var(--line); border-radius: 14px; padding: .85rem 1rem; display: flex; flex-direction: column; gap: .2rem; background: var(--surface-2); }
+.kpi-label { font-size: .78rem; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.kpi-val { font-size: 1.9rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi-val small { font-size: .9rem; color: var(--muted); font-weight: 600; }
+.kpi-sub { font-size: .8rem; color: var(--text-2); }
+.kpi-delta { font-size: .78rem; font-weight: 650; }
+.kpi-delta.up, .report .up { color: var(--good-text); }
+.kpi-delta.down, .report .down { color: var(--bad-text); }
+.kpi-delta.flat, .kpi-delta.none { color: var(--muted); font-weight: 500; }
+
+.findings { list-style: none; margin: 1rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
+.findings li { display: flex; gap: .6rem; align-items: flex-start; padding: .5rem .7rem; border-radius: 10px; background: var(--surface-2); border-left: 3px solid var(--line); font-size: .93rem; }
+.f-ico { width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: .72rem; font-weight: 800; color: #fff; background: var(--muted); margin-top: 1px; }
+.findings li.good { border-left-color: var(--good); } .findings li.good .f-ico { background: var(--good); }
+.findings li.bad { border-left-color: var(--bad); } .findings li.bad .f-ico { background: var(--bad); }
+.findings li.warn { border-left-color: var(--mid); } .findings li.warn .f-ico { background: var(--mid); }
+.findings li.info { border-left-color: var(--primary); } .findings li.info .f-ico { background: var(--primary); }
+
+.band { display: inline-block; font-size: .76rem; font-weight: 700; padding: .12rem .5rem; border-radius: 99px; border: 1px solid transparent; white-space: nowrap; }
+.b-tot { background: var(--good-50); color: var(--good-text); border-color: var(--good-line); }
+.b-kha { background: var(--primary-50); color: var(--primary); border-color: var(--primary-100); }
+.b-dat { background: var(--mid-50); color: var(--mid-text); border-color: var(--mid-line); }
+.b-chua { background: var(--bad-50); color: var(--bad-text); border-color: var(--bad-line); }
+.b-none { background: var(--line-2); color: var(--muted); }
+.dist { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .6rem; }
+
+.chart-wrap { position: relative; }
+.trend { width: 100%; height: auto; display: block; overflow: visible; }
+.trend .grid { stroke: var(--line-2); stroke-width: 1; }
+.trend .grid.ref { stroke: var(--line); stroke-dasharray: 3 4; }
+.trend .axis { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+.trend .avg-line { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 6 4; opacity: .55; }
+.trend .avg-label { fill: var(--text-2); font-weight: 600; }
+.trend .trend-line { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend .dot { stroke: var(--surface); stroke-width: 2; fill: var(--primary); }
+.trend .dot.b-chua { fill: var(--bad); } .trend .dot.b-dat { fill: var(--mid); } .trend .dot.b-tot { fill: var(--good); }
+.trend .hit { fill: transparent; cursor: pointer; }
+.chart-tip { position: absolute; transform: translate(-50%, calc(-100% - 12px)); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-lg);
+  border-radius: 10px; padding: .45rem .65rem; font-size: .8rem; pointer-events: none; white-space: nowrap; z-index: 2; }
+
+.table-wrap { overflow-x: auto; margin: 0 -.25rem; }
+.rtable { width: 100%; min-width: 540px; border-collapse: collapse; font-size: .9rem; }
+.rtable.narrow { min-width: 0; }
+.rtable td:first-child { white-space: nowrap; }
+.rtable th { text-align: left; font-size: .74rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); font-weight: 700; padding: .5rem .55rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.rtable td { padding: .55rem; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+.rtable tr:last-child td { border-bottom: 0; }
+.rtable .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rtable .link-row { cursor: pointer; } .rtable .link-row:hover td { background: var(--row-hover); }
+.cell-bar { display: flex; align-items: center; gap: .55rem; min-width: 140px; }
+.cell-bar .num { min-width: 2.6rem; text-align: right; font-weight: 650; }
+.hbar { flex: 1; height: 8px; background: var(--line-2); border-radius: 99px; overflow: hidden; }
+.hbar i { display: block; height: 100%; background: var(--primary); border-radius: 99px; }
+
+.stack-bar { display: flex; height: 14px; border-radius: 99px; overflow: hidden; gap: 2px; margin-bottom: .55rem; }
+.stack-bar i, .legend i { display: block; }
+.sb-ontime { background: var(--good); } .sb-late { background: var(--mid); } .sb-over { background: var(--bad); } .sb-nodue { background: var(--line); }
+.legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .84rem; color: var(--text-2); margin-bottom: 1rem; }
+.legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .6rem; margin: 0; }
+.facts div { border: 1px solid var(--line); border-radius: 12px; padding: .6rem .8rem; }
+.facts dt { font-size: .78rem; color: var(--muted); font-weight: 600; }
+.facts dd { margin: .15rem 0 0; font-size: 1.1rem; font-weight: 700; }
+.wrong-group { margin-top: 1rem; }
+.wrong-group h3 { font-size: 1rem; margin: 0 0 .4rem; }
+.wrong-group .wrong-list { padding-left: 1.3rem; margin: 0; }
+.wrong-group .wrong-list li { margin-bottom: .45rem; }
+.method summary { cursor: pointer; font-weight: 650; }
+.method ul { margin: .6rem 0 0; padding-left: 1.2rem; color: var(--text-2); display: flex; flex-direction: column; gap: .3rem; }
+
+@media (max-width: 560px) {
+  .seg { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+  .seg button { padding: .45rem .2rem; font-size: .8rem; }
+  .kpis { gap: .5rem; }
+  .kpi { padding: .65rem .7rem; }
+  .kpi-val { font-size: 1.5rem; }
+  .rsec-head h2 { font-size: 1.02rem; }
+}
+/* In / lưu PDF: chỉ in nội dung báo cáo, nền trắng */
+@media print {
+  .sidebar, .bottom-nav, .mobile-top, .no-print, .toaster { display: none !important; }
+  html, body, .main, .content { background: #fff !important; color: #000; }
+  .shell { display: block !important; }
+  .card, .kpi, .findings li { box-shadow: none !important; break-inside: avoid; }
+  .rsec { border: 1px solid #ddd; }
+  .chart-tip { display: none; }
+  .method { display: block; } .method[open] summary { display: none; }
+}

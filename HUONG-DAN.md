@@ -273,3 +273,18 @@ Kiểm thử: `python tests/test_v4.py supabase/schema.sql supabase/002_nang_cap
 - Trước đây, mỗi lần mở app đều tải lại toàn bộ code.
 - Giờ trình duyệt chỉ hỏi máy chủ "file có đổi không" (rất nhẹ). File nào chưa đổi thì dùng lại bản đã lưu; vừa cập nhật app thì tự tải bản mới.
 - Thư viện Supabase được khoá ở phiên bản 2.120.0, để bản mới của thư viện không làm hỏng app bất ngờ. Khi muốn nâng cấp, sửa số phiên bản trong `js/db.js` rồi thử kỹ.
+
+## Báo cáo học tập (thay trang "Tiến độ học tập")
+
+- Menu **Báo cáo học tập**: chọn kỳ **7 ngày / 30 ngày / Học kỳ này / Tất cả**. Mỗi kỳ được so sánh với kỳ liền trước; học kỳ thì so với học kỳ trước.
+- Báo cáo đọc từ trên xuống theo thứ tự:
+  1. **Tóm tắt**: 4 chỉ số (điểm trung bình, tỉ lệ câu đúng, nộp đúng hạn, thời gian học) kèm mũi tên tăng/giảm, và vài nhận xét tự động dựa trên số liệu.
+  2. **Diễn biến điểm**: biểu đồ điểm từng bài, có vạch ngưỡng Đạt – Khá – Tốt và đường trung bình.
+  3. **Theo môn**: bảng điểm trung bình, mức thay đổi, tỉ lệ câu đúng, điểm bài trên lớp, mức đánh giá.
+  4. **Theo dạng câu hỏi**: cho biết em yếu ở kiểu bài nào.
+  5. **Thói quen học tập**: nộp đúng hạn hay muộn, thời gian làm bài, gợi ý AI đã dùng, trò chơi, sao.
+  6. **Cần ôn tập**: câu sai nhóm theo môn, có nút "AI soạn bài luyện".
+  - Cuối cùng là **Phụ lục**: danh sách bài đã chấm.
+- Mức đánh giá theo **Thông tư 22/2021**: Tốt từ 8 trở lên; Khá từ 6,5; Đạt từ 5; Chưa đạt dưới 5.
+- Nhận xét "môn mạnh nhất / môn cần ôn" chỉ đưa ra khi môn đó có ít nhất 2 bài. Kỳ có dưới 5 bài, báo cáo sẽ nhắc là số liệu còn ít.
+- Nút **In / Lưu PDF**: in ra bản gọn, chỉ có nội dung báo cáo, không có menu.

@@ -910,119 +910,12 @@ export function AnswerView({ q: x, ans, k, urls, showKey }) {
 // =====================================================================
 
 // Gửi danh sách câu sai sang trình soạn bài, mở sẵn khung "AI soạn đề"
-function practiceFromWrong(wrong) {
+export function practiceFromWrong(wrong) {
   const lines = wrong.slice(0, 12).map((w) => `- [${w.submissions.assignments.subject}] ${w.questions.prompt}`);
   sessionStorage.setItem('ai-topic',
     `Soạn bài luyện tập giúp em khắc phục các dạng bài em đã làm sai gần đây (không chép lại y nguyên, đổi số/đổi ngữ cảnh, từ dễ đến khó):\n${lines.join('\n')}`);
   go('/bai/moi');
 }
-export function Progress({ profile }) {
-  const [studentId, setStudentId] = useState('');
-  const [students, sErr] = useLoad(() => q(sb.from('profiles').select('id, full_name').eq('teacher_id', profile.id).order('created_at')));
-  const sid = studentId || (students && students[0] && students[0].id) || '';
-
-  const [data, err] = useLoad(async () => {
-    if (!sid) return null;
-    const [assignments, wrong] = await Promise.all([
-      q(sb.from('assignments')
-        .select('id, title, subject, due_at, published, submissions(id, status, score, max_score, submitted_at, returned_at)')
-        .eq('student_id', sid).eq('published', true)),
-      q(sb.from('answers')
-        .select('answer_text, submission_id, questions(prompt, type, options), submissions!inner(student_id, status, returned_at, assignments(title, subject))')
-        .eq('submissions.student_id', sid).eq('submissions.status', 'returned').eq('is_correct', false)
-        .limit(200)),
-    ]);
-    return { assignments, wrong };
-  }, [sid]);
-
-  const stats = useMemo(() => {
-    if (!data) return null;
-    const done = [], open = [];
-    for (const a of data.assignments) {
-      const s = a.submissions[0];
-      if (s && s.status === 'returned') done.push({ ...a, s });
-      else if (!s || s.status === 'in_progress') open.push(a);
-    }
-    done.sort((x, y) => new Date(y.s.returned_at) - new Date(x.s.returned_at));
-    const bySubject = {};
-    for (const d of done) {
-      const v = scoreOn10(d.s.score, d.s.max_score);
-      if (v == null) continue;
-      (bySubject[d.subject] = bySubject[d.subject] || []).push(v);
-    }
-    const subjects = Object.entries(bySubject)
-      .map(([name, arr]) => ({ name, n: arr.length, avg: arr.reduce((a, b) => a + b, 0) / arr.length }))
-      .sort((a, b) => a.avg - b.avg);
-    const all = done.map((d) => scoreOn10(d.s.score, d.s.max_score)).filter((v) => v != null);
-    const overdue = open.filter((a) => a.due_at && new Date(a.due_at) < new Date()).length;
-    const wrong = data.wrong.filter((w) => w.questions && w.submissions && w.submissions.assignments).sort((a, b) => new Date(b.submissions.returned_at) - new Date(a.submissions.returned_at)).slice(0, 20);
-    return { done, open, overdue, subjects, wrong, avg: all.length ? all.reduce((a, b) => a + b, 0) / all.length : null };
-  }, [data]);
-
-  if (sErr) return html`<${ErrorBox} msg=${sErr} />`;
-  if (!students) return html`<${Loading} />`;
-  if (!students.length) return html`<div class="card center muted">Chưa có học sinh. Hãy gửi mã mời ở trang Bài tập.</div>`;
-
-  return html`
-    <div class="page-head">
-      <h1>Tiến độ học tập</h1>
-      ${students.length > 1 && html`
-        <select value=${sid} onChange=${(e) => setStudentId(e.target.value)}>
-          ${students.map((s) => html`<option value=${s.id}>${s.full_name}</option>`)}
-        </select>`}
-    </div>
-    ${err && html`<${ErrorBox} msg=${err} />`}
-    ${!stats ? html`<${Loading} />` : html`
-      <div class="tiles">
-        <div class="tile"><div class="tile-num">${stats.done.length}</div><div class="tile-label">bài đã chấm</div></div>
-        <div class="tile"><div class="tile-num">${stats.avg == null ? '–' : fmtNum(Math.round(stats.avg * 10) / 10)}</div><div class="tile-label">điểm TB (/10)</div></div>
-        <div class="tile"><div class="tile-num">${stats.open.length}</div><div class="tile-label">bài chưa nộp</div></div>
-        <div class=${'tile ' + (stats.overdue ? 'tile-bad' : '')}><div class="tile-num">${stats.overdue}</div><div class="tile-label">bài quá hạn</div></div>
-      </div>
-
-      <div class="card">
-        <h2>Điểm trung bình theo môn</h2>
-        ${stats.subjects.length === 0 && html`<p class="muted">Chưa có bài nào được chấm.</p>`}
-        ${stats.subjects.map((s) => html`
-          <div class="bar-row">
-            <div class="bar-label">${s.name} <span class="muted small">(${s.n} bài)</span></div>
-            <div class="bar-track"><div class=${'bar-fill ' + (s.avg >= 8 ? 'good' : s.avg >= 5 ? 'mid' : 'bad')} style=${`width:${s.avg * 10}%`}></div></div>
-            <div class="bar-val">${fmtNum(Math.round(s.avg * 10) / 10)}</div>
-          </div>`)}
-      </div>
-
-      <div class="card">
-        <h2>Câu em làm sai gần đây</h2>
-        <p class="small muted">Dùng danh sách này để chọn chủ đề cho bài luyện tiếp theo.</p>
-        ${stats.wrong.length === 0 && html`<p class="muted">Không có câu sai nào. 🎉</p>`}
-        ${stats.wrong.length > 0 && html`
-          <button class="btn primary" onClick=${() => practiceFromWrong(stats.wrong)}>✨ AI soạn bài luyện từ các câu sai này</button>`}
-        <ul class="wrong-list">
-          ${stats.wrong.map((w) => html`
-            <li>
-              <a href=${'#/cham/' + w.submission_id}>${w.questions.prompt}</a>
-              <div class="small muted">${w.submissions.assignments.subject} · ${w.submissions.assignments.title}
-                ${w.questions.type !== 'photo' && w.answer_text !== '' && html` · em trả lời: <b>${w.questions.type === 'mcq'
-                  ? (w.questions.options[Number(w.answer_text)] || w.answer_text) : w.answer_text}</b>`}
-              </div>
-            </li>`)}
-        </ul>
-      </div>
-
-      <div class="card">
-        <h2>Kết quả gần đây</h2>
-        ${stats.done.length === 0 && html`<p class="muted">Chưa có.</p>`}
-        <div class="list">
-          ${stats.done.slice(0, 15).map((d) => html`
-            <a class="item" href=${'#/cham/' + d.s.id}>
-              <div class="item-main"><div class="item-title">${d.title}</div>
-                <div class="small muted">${d.subject} · trả bài ${fmtDate(d.s.returned_at, false)}</div></div>
-              <div class="item-side"><${ScoreBadge} score=${d.s.score} max=${d.s.max_score} /></div>
-            </a>`)}
-        </div>
-      </div>`}`;
-}
-
 // =====================================================================
 //  HỌC SINH: tên đăng nhập, lớp, đặt lại mật khẩu, mã mời
 // =====================================================================

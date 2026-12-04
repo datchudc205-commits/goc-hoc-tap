@@ -3,7 +3,8 @@ import { sb, configured, q } from './db.js';
 import { USERNAME_DOMAIN } from './config.js';
 import { useRoute, match, Loading, ErrorBox, Icon, Avatar, Toaster, DialogHost, confirmDialog, useTheme, applyTheme } from './ui.js';
 import { AuthScreen, SetNewPassword } from './auth.js';
-import { TeacherHome, AssignmentEditor, GradeSubmission, Progress, StudentsPage } from './teacher.js';
+import { TeacherHome, AssignmentEditor, GradeSubmission, StudentsPage, practiceFromWrong } from './teacher.js';
+import { ReportPage } from './report.js';
 import { StudentHome, DoAssignment, ResultView } from './student.js';
 import { ClassworkList, ClassworkNew, ClassworkDetail } from './classwork.js';
 import { AdminPage } from './admin.js';
@@ -43,7 +44,7 @@ function navFor(profile, c = {}) {
     { group: 'Giảng dạy', items: [
       { href: '/bai/moi', label: 'Giao bài mới', short: 'Giao bài', icon: 'plus' },
       { href: '/tren-lop', label: 'Bài trên lớp', short: 'Trên lớp', icon: 'camera', badge: c.classwork },
-      { href: '/tien-do', label: 'Tiến độ học tập', short: 'Tiến độ', icon: 'chart' },
+      { href: '/tien-do', label: 'Báo cáo học tập', short: 'Báo cáo', icon: 'chart' },
     ] },
     { group: 'Quản lý', items: [
       { href: '/thuong-phat', label: 'Thưởng & thử thách', short: 'Thưởng', icon: 'star', badge: c.rewards, badgeTone: 'warn' },
@@ -160,7 +161,7 @@ function TeacherRoutes({ path, profile }) {
   if ((m = match('/bai/:id', path))) return html`<${AssignmentEditor} key=${m.id} profile=${profile} id=${m.id} />`;
   if ((m = match('/nhan-ban/:id', path))) return html`<${AssignmentEditor} key=${'c' + m.id} profile=${profile} copyFrom=${m.id} />`;
   if ((m = match('/cham/:id', path))) return html`<${GradeSubmission} key=${m.id} id=${m.id} />`;
-  if (path === '/tien-do') return html`<${Progress} profile=${profile} />`;
+  if (path === '/tien-do') return html`<${ReportPage} profile=${profile} practiceFromWrong=${practiceFromWrong} />`;
   if (path === '/hoc-sinh') return html`<${StudentsPage} profile=${profile} />`;
   if (path === '/thuong-phat') return html`<${TeacherRewards} profile=${profile} />`;
   if (path === '/tro-choi') return html`<${TeacherGames} profile=${profile} />`;
