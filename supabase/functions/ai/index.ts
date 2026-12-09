@@ -398,7 +398,16 @@ function sameAnswer(a: string, b: string): boolean {
   if (!x || !y) return false;
   if (x === y) return true;
   const nx = numVal(x), ny = numVal(y);
-  return nx != null && ny != null && Math.abs(nx - ny) < 1e-9;
+  if (nx != null && ny != null) return Math.abs(nx - ny) < 1e-9;
+  // Đáp số nhiều ý, vd "a) -19; b) -20" và "-19, -20": so từng số theo thứ tự,
+  // chỉ khi ngoài các số ra chỉ còn nhãn ý (a), b)…) và dấu phân cách – tránh nhầm "1. Y, 2. N" với "1. Y, 2. Y"
+  const nums = (s: string) => (s.match(/-?\d+(?:[.,]\d+)?(?:\/\d+)?/g) ?? []).map((t) => numVal(t));
+  const onlyNums = (s: string) => s.replace(/-?\d+(?:[.,]\d+)?(?:\/\d+)?/g, '').replace(/(^|[;,])[a-zđ]\)/g, '$1').replace(/[;,:=()\-–]|và/g, '') === '';
+  if (onlyNums(x) && onlyNums(y)) {
+    const a = nums(x), b = nums(y);
+    return a.length > 0 && a.length === b.length && a.every((v, i) => v != null && b[i] != null && Math.abs(v - (b[i] as number)) < 1e-9);
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
