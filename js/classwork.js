@@ -81,7 +81,7 @@ function PhotoPicker({ title, icon = 'camera', hint, files, setFiles, max, tone 
   async function addFiles(list) {
     const arr = [...list].slice(0, max - files.length);
     for (const f of arr) {
-      const blob = await compressImage(f);
+      const blob = await compressImage(f, 2200, 0.88);
       setFiles((x) => (x.length >= max ? x : [...x, { blob, url: URL.createObjectURL(blob) }]));
     }
   }
@@ -208,7 +208,7 @@ function ProblemCard({ c, urls, busy, onScan, onSaved, onAddImages }) {
     setAdding(true);
     try {
       const blobs = [];
-      for (const f of [...list].slice(0, 4)) blobs.push({ blob: await compressImage(f) });
+      for (const f of [...list].slice(0, 4)) blobs.push({ blob: await compressImage(f, 2200, 0.88) });
       await onAddImages(blobs);
     } catch (e) { toast(e.message, 'error'); }
     setAdding(false);
@@ -331,6 +331,15 @@ export function ClassworkDetail({ id, profile }) {
   const busy = !!phase;
   const hasDe = c.problem_paths.length > 0;
 
+  async function setVerdict(idx, verdict) {
+    const res = JSON.parse(JSON.stringify(c.ai_result));
+    res.items[idx] = { ...res.items[idx], verdict, by_teacher: true, note: '' };
+    const counted = res.items.filter((it) => it.verdict !== 'chua_ro');
+    const score = counted.length ? Math.round((counted.filter((it) => it.verdict === 'dung').length / counted.length) * 100) / 10 : null;
+    try { await rpc('save_classwork_result', { p_id: id, p_result: res, p_score: score }); toast('Đã sửa kết quả và tính lại điểm.'); reload(); }
+    catch (e) { toast(e.message, 'error'); }
+  }
+
   async function saveComment() {
     setMsg('');
     try { await rpc('review_classwork', { p_id: id, p_comment: comment }); toast('Đã lưu nhận xét.'); reload(); }
@@ -379,7 +388,7 @@ export function ClassworkDetail({ id, profile }) {
               ${hasDe && html`<li class=${phase === 'scan' ? 'now' : 'ok'}>${phase === 'scan' ? '⏳ Bước 1: AI đang đọc đề bài' : '✔ Bước 1: Đã đọc đề bài'}</li>`}
               <li class=${phase === 'check' ? 'now' : ''}>${phase === 'check' ? '⏳' : '•'} Bước ${hasDe ? 2 : 1}: AI kiểm tra từng bài trong vở</li>
             </ol>
-            <p class="small muted">Thường mất 10–40 giây mỗi bước.</p>
+            <p class="small muted">AI đọc và tự giải lại từng bài nên có thể mất 30–90 giây. Bài nào bị chấm sai sẽ được kiểm tra lại lần 2.</p>
           </div>`
         : c.status !== 'checked' ? html`
           <div class="card center">
@@ -395,19 +404,27 @@ export function ClassworkDetail({ id, profile }) {
               ${counts.chua_ro ? html`<span class="tag gray">? ${counts.chua_ro} chưa rõ</span>` : ''}
             </div>
             ${r.with_problems && html`<p class="small muted center">📄 Đã chấm theo đề bài AI đọc từ ảnh đề.</p>`}
+            ${r.checked_twice && html`<p class="small muted center">🛡️ Các bài bị chấm sai đã được AI kiểm tra lại lần 2.</p>`}
             ${!r.readable && html`<div class="alert warn">AI khó đọc ảnh. Hãy chụp lại rõ hơn rồi bấm "Kiểm tra lại".</div>`}
             ${r.strengths && html`<p><b>Điểm mạnh:</b> ${plainMath(r.strengths)}</p>`}
             ${r.improve && html`<p><b>Cần cải thiện:</b> ${plainMath(r.improve)}</p>`}
             ${r.encourage && html`<div class="note">💬 ${r.encourage}</div>`}
-            <p class="small muted">Điểm do AI ước lượng – có thể chưa chính xác.</p>
+            <p class="small muted">Điểm = số bài đúng / số bài (thang 10). AI vẫn có thể nhầm khi chữ khó đọc${isTeacher ? ' – anh sửa được từng bài ở dưới.' : ' – thấy sai thì bấm "Kiểm tra lại" hoặc báo anh.'}</p>
           </div>
-          ${r.items.map((it) => { const v = VERDICT[it.verdict] || VERDICT.chua_ro; return html`
+          ${r.items.map((it, idx) => { const v = VERDICT[it.verdict] || VERDICT.chua_ro; return html`
             <div class=${'card qcard ' + (it.verdict === 'dung' ? 'right' : it.verdict === 'sai' ? 'wrong' : '')}>
-              <div class="qhead"><b>${it.label}</b><span class=${v.cls}>${v.icon} ${v.label}</span></div>
+              <div class="qhead"><b>${it.label}</b><span class=${v.cls}>${v.icon} ${v.label}</span>
+                ${it.by_teacher && html`<span class="tag gray small">anh đã sửa</span>`}</div>
+              ${it.note && html`<div class="alert info small cw-note">🛡️ ${it.note}</div>`}
               ${it.question && html`<div class="prompt">${nl2br(plainMath(it.question))}</div>`}
               ${it.student_answer && html`<div class="answer-text"><span class="muted small">Bài làm của em:</span><br />${nl2br(plainMath(it.student_answer))}</div>`}
               ${it.verdict !== 'dung' && it.correct_answer && html`<div class="key small"><b>Đáp án đúng:</b> ${nl2br(plainMath(it.correct_answer))}</div>`}
               ${it.explanation && html`<div class="key small">${nl2br(plainMath(it.explanation))}</div>`}
+              ${isTeacher && html`<div class="cw-override">
+                <span class="small muted">AI chấm nhầm? Sửa lại:</span>
+                ${[['dung', '✔ Đúng'], ['sai', '✘ Sai'], ['chua_lam', '○ Chưa làm']].map(([k, l]) => html`
+                  <button class=${'btn sm ' + (it.verdict === k ? 'primary' : '')} disabled=${it.verdict === k || busy} onClick=${() => setVerdict(idx, k)}>${l}</button>`)}
+              </div>`}
             </div>`; })}`}
         <${ErrorBox} msg=${aiErr} />
 

@@ -1320,3 +1320,8 @@ body.game-open .bottom-nav, body.game-open .mobile-top { display: none !importan
   .game-screen .g-hud-i b { font-size: .98rem; }
   .game-screen .g-hud-i span { font-size: .62rem; }
 }
+
+/* Kiểm tra bài trên lớp: ghi chú hệ thống sửa, anh sửa kết quả */
+.cw-note { margin: .4rem 0; }
+.cw-override { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .6rem; padding-top: .55rem; border-top: 1px dashed var(--line); }
+.alert.info { background: var(--primary-50); color: var(--primary); border: 1px solid var(--primary-100); }
